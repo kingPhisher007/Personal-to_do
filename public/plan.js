@@ -12,7 +12,9 @@
     loaded: false, goals: [], topics: [], tasks: [], habits: [], weeks: new Map(), threshold: 70, dayMins: 480,
     tab: store.get('planTab', 'today'), day: D.today(), week: D.weekStart(D.today()), wkend: D.add(D.weekStart(D.today()), 5),
     openGoal: null, showArchived: false, editing: null, editTopic: null, openNotes: new Set(), refocus: null, stale: false,
+    sel: new Set(), selMode: false, shut: new Set(),
   });
+  try { P.shut = new Set(JSON.parse(store.get('planGrpShut', '[]'))); } catch { P.shut = new Set(); }
   if (!TABS.includes(P.tab)) P.tab = 'today';
 
   /* ================= time: minutes in, words out ================= */
@@ -389,9 +391,8 @@
     const late = !t.done && t.day < today && !t.habit_id;
     const li = h('li', { class: 'pt' + (t.done ? ' done' : '') + (late ? ' late' : '') + (o.compact ? ' compact' : ''), dataset: { id: t.id } });
     if (!t.done && !o.noDrag) {
-      li.draggable = true;
-      li.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(t.id)); e.dataTransfer.effectAllowed = 'move'; li.classList.add('dragging'); });
-      li.addEventListener('dragend', () => li.classList.remove('dragging'));
+      const go = (to) => { if (t.day !== to) moveTasks([t.id], { to }, `Moved to ${D.wd(to)} ${D.short(to)}`); };
+      makeDrag(li, () => ({ label: CB.trunc(t.title, 30), onDay: go, onWeekend: (sat) => go(D.dow(t.day) === 6 ? D.add(sat, 1) : sat) }));
     }
     const check = h('button', { type: 'button', class: 'pt-check', role: 'checkbox', 'aria-checked': String(t.done), 'aria-label': `${t.title}, ${t.done ? 'done' : 'not done'}`, onclick: () => P.toggle(t) }, icon('check'));
 
@@ -451,18 +452,8 @@
       h('button', { type: 'button', class: 'btn sm', title: 'Choose how long, repeat it, or attach it to a goal', onclick: () => addDialog({ day, title: input.value.trim() }) }, 'More…'));
   }
 
-  function dropTarget(el, day) {
-    el.addEventListener('dragover', (e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; el.classList.add('drop'); });
-    el.addEventListener('dragleave', (e) => { if (!el.contains(e.relatedTarget)) el.classList.remove('drop'); });
-    el.addEventListener('drop', (e) => {
-      e.preventDefault();
-      el.classList.remove('drop');
-      const id = Number(e.dataTransfer.getData('text/plain'));
-      const t = P.tasks.find((x) => x.id === id);
-      const to = typeof day === 'function' ? day(t) : day;
-      if (t && !t.done && t.day !== to) moveTasks([id], { to }, `Moved to ${D.wd(to)} ${D.short(to)}`);
-    });
-  }
+  // a card or chip that tasks can be dropped on (see the drag code below)
+  const dropTarget = (el, day) => { el.dataset.dropDay = day; };
 
   // "Move unfinished" for a list of task ids sitting on `day`
   function moveMenu(anchor, ids, day) {
@@ -573,10 +564,11 @@
         item('Add a task.', 'Type it in the box and press Enter, or press Add. Put the time in the words: "Gym 1h", "Read 30m", "Build site half day".'),
         item('Something you repeat?', 'Press More…, choose Repeat, and it becomes a habit (35 push-ups every morning, the gym on Mon, Wed, Fri). Habits are on their own tab with your streak.'),
         item('Plan by hours or days.', 'Every task can have a time. Each day shows how much is planned against a full day (8h unless you change it).'),
-        item('Moved something?', 'It joins what is already on that day, so a day can hold several things. Drag a task onto another day, or use its … menu.'),
+        item('Moved something?', 'It joins what is already on that day, so a day can hold several things. Drag a task onto another day (on a phone, press and hold it first), or use its … menu.'),
         item('Missed something?', 'The Missed box on Day lists everything unfinished. “Fit into free time” gives each one the nearest day with room.'),
         item('Weekends.', 'The Weekend tab shows Saturday and Sunday together. Move what is left to next weekend in one tap.'),
-        item('Goals.', 'A goal is a bigger plan, like “Learn DevOps” or “Get fit”. Give each part a time (3h, 2 days) and choose the days it may use.')),
+        item('Goals.', 'A goal is a bigger plan, like “Learn DevOps” or “Get fit”. Give each part a time (3h, 2 days) and choose the days it may use.'),
+        item('Move parts around.', 'In a goal, tap the date next to a part to put it on any day. Press Select parts, tick a few, and make them one day’s work, a weekend, or a named group. Drag the dots to reorder, or drop a part on a day or weekend.')),
       h('div', { class: 'wd-actions' }, h('button', { type: 'button', class: 'btn primary', onclick: () => dlg.close() }, 'Got it')));
     const dlg = dialog('How this works', body);
   }
@@ -781,7 +773,7 @@
       const cnt = P.tasksOn(s).length + P.tasksOn(D.add(s, 1)).length;
       const b = h('button', { type: 'button', class: 'wk-chip' + (s === sat ? ' sel' : '') + (s < cur ? ' past' : ''), 'aria-pressed': String(s === sat), onclick: () => { P.wkend = s; render(); } },
         h('b', {}, s === cur ? 'This weekend' : s === D.add(cur, 7) ? 'Next weekend' : wkendLabel(s)), h('span', {}, s === cur || s === D.add(cur, 7) ? wkendLabel(s) : ''), h('small', {}, cnt ? plural(cnt, 'task') : 'free'));
-      dropTarget(b, (t) => (t && D.dow(t.day) === 6 ? D.add(s, 1) : s));
+      b.dataset.dropWk = s;
       strip.append(b);
     }
     out.push(strip);
@@ -876,6 +868,485 @@
     what.focus();
   }
 
+  /* ================= drag and drop: mouse, pen and touch ================= */
+  // A mouse drags a row after a few pixels. A finger drags by the grip, or by holding a row for a moment (so scrolling still works).
+  // What is being dragged says what it can drop on: a day, a weekend, another part (reorder) or a group.
+  const DRAG = { active: false };
+  const INTERACTIVE = 'button, input, textarea, select, a, label, [contenteditable]';
+
+  function upcomingWeekends(n) { const s = thisSat(); return Array.from({ length: n }, (_, i) => D.add(s, 7 * i)); }
+
+  function dropTray() {
+    const today = D.today();
+    const days = h('div', { class: 'dt-row', 'aria-label': 'Days' });
+    for (let i = 0; i < 15; i++) {
+      const day = D.add(today, i);
+      const m = P.dayLoad(day);
+      days.append(h('div', { class: 'dt-chip' + (D.isWeekend(day) ? ' we' : ''), dataset: { dropDay: day } },
+        h('b', {}, i === 0 ? 'Today' : i === 1 ? 'Tomorrow' : `${D.wd(day)} ${D.fmt(day, { day: 'numeric' })}`),
+        h('small', {}, m ? fmtMins(m) : 'free')));
+    }
+    const wk = h('div', { class: 'dt-row', 'aria-label': 'Weekends' });
+    for (const sat of upcomingWeekends(8)) {
+      const m = P.dayLoad(sat) + P.dayLoad(D.add(sat, 1));
+      wk.append(h('div', { class: 'dt-chip wk', dataset: { dropWk: sat } },
+        h('b', {}, sat === thisSat() ? 'This weekend' : sat === D.add(thisSat(), 7) ? 'Next weekend' : wkendLabel(sat)),
+        h('small', {}, sat === thisSat() || sat === D.add(thisSat(), 7) ? `${wkendLabel(sat)} · ${m ? fmtMins(m) : 'free'}` : (m ? fmtMins(m) : 'free'))));
+    }
+    return h('div', { class: 'drag-tray', 'aria-hidden': 'true' }, h('p', {}, 'Drop on a day or a weekend'), days, wk);
+  }
+
+  function startDrag(srcEl, payload, x, y, pointerId) {
+    if (!payload || DRAG.active) return;
+    DRAG.active = true;
+    document.body.classList.add('is-dragging');
+    srcEl.classList.add('dragging');
+    try { window.getSelection().removeAllRanges(); } catch { /* nothing selected */ }
+    const ghost = h('div', { class: 'drag-ghost' }, icon('grip', 'sm'), payload.label);
+    const tray = dropTray();
+    document.body.append(ghost, tray);
+    let cur = null; // { el, kind, ... }
+    let raf = 0; let lastX = x; let lastY = y;
+
+    const accepts = (el) => {
+      if (el.dataset.dropDay) return payload.onDay ? { kind: 'day', day: el.dataset.dropDay } : null;
+      if (el.dataset.dropWk) return payload.onWeekend ? { kind: 'wk', sat: el.dataset.dropWk } : null;
+      if (el.dataset.dropRow) return payload.onRow && Number(el.dataset.goal) === payload.goalId && !payload.ids.includes(Number(el.dataset.dropRow)) ? { kind: 'row', id: Number(el.dataset.dropRow) } : null;
+      if (el.dataset.dropGrp) return payload.onGroup && Number(el.dataset.goal) === payload.goalId ? { kind: 'grp', name: el.dataset.dropGrp } : null;
+      return null;
+    };
+    const clear = () => { if (cur) cur.el.classList.remove('drop', 'ins-before', 'ins-after'); };
+    const hit = (px, py) => {
+      let el = document.elementFromPoint(px, py);
+      while (el && el !== document.body) {
+        if (el.dataset && (el.dataset.dropDay || el.dataset.dropWk || el.dataset.dropRow || el.dataset.dropGrp)) {
+          const a = accepts(el);
+          if (a) return { el, ...a };
+        }
+        el = el.parentElement;
+      }
+      return null;
+    };
+    const mark = (px, py) => {
+      const t = hit(px, py);
+      clear();
+      cur = t;
+      if (!t) return;
+      if (t.kind === 'row') { const r = t.el.getBoundingClientRect(); t.after = py > r.top + r.height / 2; t.el.classList.add(t.after ? 'ins-after' : 'ins-before'); }
+      else t.el.classList.add('drop');
+    };
+    const frame = () => {
+      raf = 0;
+      ghost.style.left = `${lastX}px`; ghost.style.top = `${lastY}px`;
+      const tr = tray.getBoundingClientRect();
+      if (lastY > tr.top) { // over the tray: slide it sideways near its ends
+        for (const row of tray.querySelectorAll('.dt-row')) {
+          const rr = row.getBoundingClientRect();
+          if (lastY >= rr.top && lastY <= rr.bottom) { if (lastX < rr.left + 56) row.scrollLeft -= 14; else if (lastX > rr.right - 56) row.scrollLeft += 14; }
+        }
+      } else if (lastY < 80) window.scrollBy(0, -(80 - lastY) / 4);
+      else if (lastY > tr.top - 50) window.scrollBy(0, (lastY - (tr.top - 50)) / 4);
+      mark(lastX, lastY);
+      if (DRAG.active) raf = requestAnimationFrame(frame);
+    };
+    const move = (e) => { if (e.pointerId !== pointerId) return; lastX = e.clientX; lastY = e.clientY; };
+    const noScroll = (e) => { if (e.cancelable) e.preventDefault(); };
+    const finish = (drop) => {
+      if (!DRAG.active) return;
+      const t = drop ? cur : null;
+      DRAG.active = false;
+      cancelAnimationFrame(raf);
+      clear();
+      window.removeEventListener('pointermove', move, true);
+      window.removeEventListener('pointerup', up, true);
+      window.removeEventListener('pointercancel', cancel, true);
+      window.removeEventListener('keydown', key, true);
+      window.removeEventListener('touchmove', noScroll, { passive: false });
+      ghost.remove(); tray.remove();
+      document.body.classList.remove('is-dragging');
+      srcEl.classList.remove('dragging');
+      if (t) {
+        try {
+          if (t.kind === 'day') payload.onDay(t.day);
+          else if (t.kind === 'wk') payload.onWeekend(t.sat);
+          else if (t.kind === 'row') payload.onRow(t.id, t.after);
+          else if (t.kind === 'grp') payload.onGroup(t.name);
+        } catch (e) { fail(e); }
+      }
+      if (P.stale) { P.stale = false; render(); }
+    };
+    const up = (e) => { if (e.pointerId === pointerId) finish(true); };
+    const cancel = (e) => { if (e.pointerId === pointerId) finish(false); };
+    const key = (e) => { if (e.key === 'Escape') finish(false); };
+    window.addEventListener('pointermove', move, true);
+    window.addEventListener('pointerup', up, true);
+    window.addEventListener('pointercancel', cancel, true);
+    window.addEventListener('keydown', key, true);
+    window.addEventListener('touchmove', noScroll, { passive: false });
+    frame();
+  }
+
+  function makeDrag(el, getPayload, handleSel) {
+    el.addEventListener('pointerdown', (e) => {
+      if (DRAG.active || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      const onHandle = !!(handleSel && e.target.closest(handleSel));
+      if (!onHandle && e.target.closest(INTERACTIVE)) return;
+      const touch = e.pointerType !== 'mouse';
+      const id = e.pointerId; const sx = e.clientX; const sy = e.clientY;
+      let timer = 0;
+      const off = () => { clearTimeout(timer); window.removeEventListener('pointermove', move, true); window.removeEventListener('pointerup', off, true); window.removeEventListener('pointercancel', off, true); };
+      const begin = (x, y) => { off(); startDrag(el, getPayload(), x, y, id); if (touch && navigator.vibrate) { try { navigator.vibrate(12); } catch { /* not allowed */ } } };
+      const move = (ev) => {
+        if (ev.pointerId !== id) return;
+        const far = Math.hypot(ev.clientX - sx, ev.clientY - sy);
+        if (onHandle) { if (far > 4) begin(ev.clientX, ev.clientY); } else if (!touch) { if (far > 6) begin(ev.clientX, ev.clientY); } else if (far > 10) off(); // a finger that moves is scrolling
+      };
+      window.addEventListener('pointermove', move, true);
+      window.addEventListener('pointerup', off, true);
+      window.addEventListener('pointercancel', off, true);
+      if (touch && !onHandle) timer = setTimeout(() => begin(sx, sy), 420);
+    });
+  }
+
+  /* ================= parts of a goal: place on a day, bundle, group, reorder ================= */
+  const partTasks = (g, tp) => (tasksByGoal.get(g.id) || []).filter((t) => t.topic_id === tp.id);
+  const partOpen = (g, tp) => partTasks(g, tp).filter((t) => !t.done).sort(byDayId);
+  const isOpen = (g, tp) => partOpen(g, tp).length > 0;
+  const partMinsLeft = (g, tp) => partOpen(g, tp).reduce((n, t) => n + minsOf(t), 0);
+  const groupNames = (g) => [...new Set((topicsByGoal.get(g.id) || []).map((t) => t.grp).filter(Boolean))];
+  const selIds = (g) => (topicsByGoal.get(g.id) || []).filter((t) => P.sel.has(t.id) && isOpen(g, t)).map((t) => t.id);
+  const saveCollapsed = () => store.set('planGrpShut', JSON.stringify([...P.shut]));
+  const clearPick = () => { P.sel.clear(); P.selMode = false; };
+
+  function confirmDialog(title, msg, okLabel, onOk) {
+    const form = h('form', { class: 'wd-form', onsubmit: (e) => { e.preventDefault(); dlg.close(); onOk(); } },
+      h('p', {}, msg),
+      h('div', { class: 'wd-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, 'Cancel'), h('button', { type: 'submit', class: 'btn danger' }, okLabel)));
+    const dlg = dialog(title, form);
+  }
+
+  async function placeParts(g, ids, to, mode) {
+    const r = await run(() => api(`/api/plan/goals/${g.id}/place`, { method: 'POST', body: { topic_ids: ids, to, mode, today: D.today() } }));
+    if (!r) return;
+    clearPick();
+    const nm = plural(r.parts, 'part');
+    if (!r.placed) { toast('Those parts are already done'); return; }
+    if (mode === 'weekend') toast(`${nm} on the weekend of ${D.short(r.days[0])}${r.days.length > 1 ? ` – ${D.short(r.days[r.days.length - 1])}` : ''}`);
+    else toast(r.days.length > 1 ? `${nm} placed from ${D.wd(r.days[0])} ${D.short(r.days[0])}` : `${nm} on ${D.wd(r.days[0])} ${D.short(r.days[0])}`);
+  }
+
+  // order: every part id in its new order; changed: Map id -> group name | null
+  function applyArrange(g, order, changed) {
+    const finalGrp = (id) => (changed.has(id) ? changed.get(id) : (topicById.get(id) || {}).grp || null);
+    // parts of a group always sit together, in the order its first member appears
+    const out = []; const seen = new Set();
+    for (const id of order) {
+      if (seen.has(id)) continue;
+      const gr = finalGrp(id);
+      if (!gr) { out.push(id); seen.add(id); continue; }
+      for (const j of order) if (!seen.has(j) && finalGrp(j) === gr) { out.push(j); seen.add(j); }
+    }
+    out.forEach((id, i) => { const tp = topicById.get(id); if (tp) { tp.position = i + 1; tp.grp = finalGrp(id); } });
+    P.topics.sort((a, b) => a.goal_id - b.goal_id || a.position - b.position || a.id - b.id);
+    reindex(); render();
+    const grp = {};
+    for (const [id, v] of changed) grp[id] = v;
+    return run(() => api(`/api/plan/goals/${g.id}/arrange`, { method: 'POST', body: { ids: out, grp, from: D.today() } }));
+  }
+
+  function currentOrder(g) { return (topicsByGoal.get(g.id) || []).map((t) => t.id); }
+
+  // put `ids` next to part `targetId`; they join a group only when dropped between two of its members
+  function arrangeAround(g, ids, targetId, after) {
+    const set = new Set(ids);
+    const tps = topicsByGoal.get(g.id) || [];
+    const rest = tps.filter((t) => !set.has(t.id));
+    const moving = tps.filter((t) => set.has(t.id));
+    const ti = rest.findIndex((t) => t.id === targetId);
+    if (ti < 0 || !moving.length) return;
+    const idx = ti + (after ? 1 : 0);
+    const above = rest[idx - 1]; const below = rest[idx]; const row = rest[ti];
+    let grp = null;
+    if (above && below && above.grp && above.grp === below.grp) grp = above.grp;
+    else if (row.grp && moving.every((m) => m.grp === row.grp)) grp = row.grp;
+    const order = [...rest.slice(0, idx), ...moving, ...rest.slice(idx)].map((t) => t.id);
+    return applyArrange(g, order, new Map(moving.map((m) => [m.id, grp])));
+  }
+
+  function arrangeIntoGroup(g, ids, name) {
+    const set = new Set(ids);
+    const tps = topicsByGoal.get(g.id) || [];
+    const rest = tps.filter((t) => !set.has(t.id));
+    const moving = tps.filter((t) => set.has(t.id));
+    let last = -1;
+    rest.forEach((t, i) => { if (t.grp === name) last = i; });
+    const idx = last < 0 ? rest.length : last + 1;
+    const order = [...rest.slice(0, idx), ...moving, ...rest.slice(idx)].map((t) => t.id);
+    return applyArrange(g, order, new Map(moving.map((m) => [m.id, name])));
+  }
+
+  // gather the chosen parts into one block, at the place of the first of them
+  function groupParts(g, ids, name) {
+    const set = new Set(ids);
+    const tps = topicsByGoal.get(g.id) || [];
+    const order = []; let placed = false;
+    for (const t of tps) {
+      if (set.has(t.id)) { if (!placed) { placed = true; for (const u of tps) if (set.has(u.id)) order.push(u.id); } } else order.push(t.id);
+    }
+    return applyArrange(g, order, new Map(ids.map((id) => [id, name])));
+  }
+  const ungroupParts = (g, ids) => applyArrange(g, currentOrder(g), new Map(ids.map((id) => [id, null])));
+  const renameGroup = (g, from, to) => applyArrange(g, currentOrder(g), new Map((topicsByGoal.get(g.id) || []).filter((t) => t.grp === from).map((t) => [t.id, to])));
+
+  function groupDialog(g, ids, rename) {
+    const existing = groupNames(g).filter((n) => n !== rename);
+    const input = h('input', { type: 'text', maxlength: '80', required: true, value: rename || `Group ${groupNames(g).length + 1}`, 'aria-label': 'Group name', placeholder: 'e.g. Week 1, Basics, Weekend sprint' });
+    const err = h('p', { class: 'form-err', role: 'alert' });
+    const chips = existing.length ? h('div', { class: 'field' }, h('span', {}, rename ? 'Or merge into one you have' : 'Or add to one you have'),
+      h('div', { class: 'chips' }, existing.map((n) => h('button', { type: 'button', class: 'chip-pick', onclick: () => { input.value = n; } }, n)))) : null;
+    const form = h('form', { class: 'wd-form', onsubmit: (e) => {
+      e.preventDefault();
+      const v = input.value.trim();
+      if (!v) { err.textContent = 'Give the group a name.'; return; }
+      dlg.close();
+      if (rename) renameGroup(g, rename, v); else { groupParts(g, ids, v); clearPick(); }
+    } },
+      h('label', { class: 'field' }, h('span', {}, rename ? 'Group name' : `Group ${plural(ids.length, 'part')} as…`), input), chips, err,
+      h('div', { class: 'wd-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, 'Cancel'), h('button', { type: 'submit', class: 'btn primary' }, rename ? 'Rename' : 'Group them')));
+    const dlg = dialog(rename ? 'Rename group' : 'Make a group', form);
+    input.select();
+  }
+
+  // Where should these parts go? One day, or shared between Saturday and Sunday.
+  function placeDialog(g, ids, o = {}) {
+    const today = D.today();
+    const open = ids.map((id) => topicById.get(id)).filter((tp) => tp && isOpen(g, tp));
+    if (!open.length) { toast('Those parts are already done'); return; }
+    const openIds = open.map((t) => t.id);
+    const moving = new Set(open.flatMap((tp) => partOpen(g, tp).map((t) => t.id)));
+    const addMins = open.reduce((n, tp) => n + partMinsLeft(g, tp), 0);
+    const first = partOpen(g, open[0])[0].day;
+    let mode = o.mode || 'day';
+    let day = open.length === 1 && first >= today ? first : D.add(today, 1);
+    let sat = thisSat();
+    const loadOf = (d) => P.tasksOn(d).filter((t) => !moving.has(t.id)).reduce((n, t) => n + minsOf(t), 0);
+
+    const names = open.length <= 3 ? open.map((t) => t.title).join(', ') : `${open.slice(0, 2).map((t) => t.title).join(', ')} and ${open.length - 2} more`;
+    const dateIn = h('input', { type: 'date', value: day, min: today, required: true, 'aria-label': 'Day' });
+    const dayChips = h('div', { class: 'chips', role: 'group', 'aria-label': 'Quick days' });
+    const quick = [['Today', today], ['Tomorrow', D.add(today, 1)], [`${D.wd(D.add(today, 2))} ${D.short(D.add(today, 2))}`, D.add(today, 2)], ['Next Monday', D.add(D.weekStart(today), 7)]];
+    for (const [l, d] of quick) dayChips.append(h('button', { type: 'button', class: 'chip-pick', dataset: { d }, onclick: () => { day = d; dateIn.value = d; sync(); } }, l));
+    dateIn.addEventListener('input', () => { if (dateIn.value) { day = dateIn.value; sync(); } });
+    const dayBox = h('div', { class: 'field' }, h('span', {}, 'Which day?'), dayChips, dateIn);
+
+    const wkList = h('div', { class: 'wk-pick', role: 'radiogroup', 'aria-label': 'Which weekend' });
+    for (const s of upcomingWeekends(8)) {
+      const m = loadOf(s) + loadOf(D.add(s, 1));
+      wkList.append(h('button', { type: 'button', role: 'radio', class: 'wk-opt', 'aria-checked': 'false', dataset: { s }, onclick: () => { sat = s; sync(); } },
+        h('b', {}, s === thisSat() ? 'This weekend' : s === D.add(thisSat(), 7) ? 'Next weekend' : 'Weekend'), h('span', {}, wkendLabel(s)), h('small', {}, m ? `${fmtMins(m)} already planned` : 'free')));
+    }
+    const wkBox = h('div', { class: 'field' }, h('span', {}, 'Which weekend?'), wkList);
+
+    const tabs = h('div', { class: 'chips', role: 'radiogroup', 'aria-label': 'Place on' });
+    for (const [m, l] of [['day', 'One day'], ['weekend', 'A weekend']]) tabs.append(h('button', { type: 'button', role: 'radio', class: 'chip-pick', dataset: { m }, 'aria-pressed': 'false', onclick: () => { mode = m; sync(); } }, l));
+    const info = h('p', { class: 'muted tiny place-info' });
+    const err = h('p', { class: 'form-err', role: 'alert' });
+
+    function sync() {
+      for (const b of tabs.children) { const on = b.dataset.m === mode; b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-checked', String(on)); }
+      dayBox.classList.toggle('hide', mode !== 'day');
+      wkBox.classList.toggle('hide', mode !== 'weekend');
+      for (const b of dayChips.children) b.setAttribute('aria-pressed', String(b.dataset.d === day));
+      for (const b of wkList.children) b.setAttribute('aria-checked', String(b.dataset.s === sat));
+      if (mode === 'day') {
+        const have = loadOf(day);
+        const total = have + addMins;
+        info.textContent = `${D.wd(day)} ${D.short(day)} has ${have ? fmtMins(have) : 'nothing'} planned. With this it is ${fmtMins(total)} of a ${fmtMins(P.dayMins)} day${total > P.dayMins ? ', which is over' : ''}. A part longer than a day carries on to the next day the goal can use.`;
+        info.classList.toggle('warn', total > P.dayMins);
+      } else {
+        const have = loadOf(sat) + loadOf(D.add(sat, 1));
+        info.textContent = `Saturday fills to a full day (${fmtMins(P.dayMins)}) and the rest goes to Sunday. ${fmtMins(have + addMins)} would be planned on that weekend.`;
+        info.classList.remove('warn');
+      }
+    }
+    sync();
+
+    const form = h('form', { class: 'wd-form', onsubmit: (e) => {
+      e.preventDefault();
+      if (mode === 'day' && (!day || day < today)) { err.textContent = 'Pick today or a later day.'; return; }
+      dlg.close();
+      placeParts(g, openIds, mode === 'day' ? day : sat, mode);
+    } },
+      h('p', { class: 'place-what' }, h('b', {}, plural(open.length, 'part')), `: ${names}. ${fmtMins(addMins)} to do.`),
+      tabs, dayBox, wkBox, info, err,
+      h('p', { class: 'muted tiny' }, 'They stay where you put them when you press “Reschedule the rest”.'),
+      h('div', { class: 'wd-actions' }, h('button', { type: 'button', class: 'btn', onclick: () => dlg.close() }, 'Cancel'), h('button', { type: 'submit', class: 'btn primary' }, 'Place')));
+    const dlg = dialog(open.length === 1 ? 'Put this part somewhere' : 'Bundle these parts', form);
+  }
+
+  function partPayload(g, tp) {
+    const picked = selIds(g);
+    const ids = P.selMode && picked.includes(tp.id) ? picked : [tp.id];
+    return {
+      label: ids.length === 1 ? CB.trunc(tp.title, 30) : `${ids.length} parts`, goalId: g.id, ids,
+      onDay: (d) => placeParts(g, ids, d, 'day'),
+      onWeekend: (s) => placeParts(g, ids, s, 'weekend'),
+      onRow: (targetId, after) => arrangeAround(g, ids, targetId, after),
+      onGroup: (name) => arrangeIntoGroup(g, ids, name),
+    };
+  }
+
+  function whenChip(g, tp) {
+    const all = partTasks(g, tp);
+    if (!all.length) return null;
+    const op = partOpen(g, tp);
+    if (!op.length) return h('span', { class: 'chip ok' }, icon('check', 'sm'), 'Done');
+    const a = op[0].day; const b = op[op.length - 1].day;
+    const pinned = op.some((t) => t.manual);
+    return h('button', { type: 'button', class: 'chip when' + (a < D.today() ? ' late' : ''), title: pinned ? 'Placed by you. Tap to put it on another day.' : 'Tap to put this part on a day of your choice', onclick: () => placeDialog(g, [tp.id]) },
+      icon(pinned ? 'pin' : 'calendar', 'sm'), a === b ? `${D.wd(a)} ${D.short(a)}` : `${D.wd(a)} ${D.short(a)} → ${D.short(b)}`);
+  }
+
+  function partMenu(g, tp, anchor) {
+    const from = D.today();
+    const tps = topicsByGoal.get(g.id) || [];
+    const i = tps.findIndex((t) => t.id === tp.id);
+    const opts = [];
+    if (isOpen(g, tp)) {
+      opts.push({ label: 'Put on a day…', icon: 'calendar', onSelect: () => placeDialog(g, [tp.id], { mode: 'day' }) });
+      opts.push({ label: 'Make a weekend…', icon: 'sun', onSelect: () => placeDialog(g, [tp.id], { mode: 'weekend' }) });
+      opts.push({ label: 'Bundle with other parts…', icon: 'layers', onSelect: () => { P.selMode = true; P.sel = new Set([tp.id]); render(); } });
+    }
+    opts.push({ head: 'Group' });
+    for (const n of groupNames(g)) if (n !== tp.grp) opts.push({ label: `Move into “${CB.trunc(n, 28)}”`, icon: 'layers', onSelect: () => arrangeIntoGroup(g, [tp.id], n) });
+    opts.push({ label: 'Start a new group…', icon: 'plus', onSelect: () => groupDialog(g, [tp.id]) });
+    if (tp.grp) opts.push({ label: 'Take out of its group', icon: 'x', onSelect: () => ungroupParts(g, [tp.id]) });
+    opts.push({ head: 'Order' });
+    if (i > 0) opts.push({ label: 'Move up', icon: 'left', onSelect: () => run(() => api(`/api/plan/topics/${tp.id}`, { method: 'PATCH', body: { move: 'up', from } })) });
+    if (i < tps.length - 1) opts.push({ label: 'Move down', icon: 'right', onSelect: () => run(() => api(`/api/plan/topics/${tp.id}`, { method: 'PATCH', body: { move: 'down', from } })) });
+    if (i > 0) opts.push({ label: tp.join_prev ? 'Give it its own day' : 'Share the day of the part above', icon: 'arrow', onSelect: () => run(() => api(`/api/plan/topics/${tp.id}`, { method: 'PATCH', body: { join: !tp.join_prev, from } })) });
+    opts.push({ label: 'Delete this part', icon: 'trash', onSelect: () => confirmDialog('Delete this part?', `“${tp.title}” and its days are removed from the plan.`, 'Delete', () => run(() => api(`/api/plan/topics/${tp.id}?from=${from}`, { method: 'DELETE' }))) });
+    openMenu(anchor, tp.title, opts);
+  }
+
+  function groupMenu(g, name, parts, anchor) {
+    const open = parts.filter((t) => isOpen(g, t)).map((t) => t.id);
+    const opts = [];
+    if (open.length) {
+      opts.push({ label: 'Put all on a day…', icon: 'calendar', onSelect: () => placeDialog(g, open, { mode: 'day' }) });
+      opts.push({ label: 'Make them a weekend…', icon: 'sun', onSelect: () => placeDialog(g, open, { mode: 'weekend' }) });
+      opts.push({ label: 'Select its parts', icon: 'check', onSelect: () => { P.selMode = true; P.sel = new Set(open); render(); } });
+    }
+    opts.push({ label: 'Rename group…', icon: 'pencil', onSelect: () => groupDialog(g, [], name) });
+    opts.push({ label: 'Ungroup (keep the parts)', icon: 'x', onSelect: () => ungroupParts(g, parts.map((t) => t.id)) });
+    openMenu(anchor, name, opts);
+  }
+
+  function partRow(g, tp, n, inGrp) {
+    const from = D.today();
+    const ts = P.topicStats(tp);
+    const open = isOpen(g, tp);
+    const fin = ts.total > 0 && ts.done === ts.total;
+    const picked = P.sel.has(tp.id);
+    const li = h('li', { class: 'topic' + (fin ? ' done' : '') + (inGrp ? ' in-grp' : '') + (picked ? ' picked' : ''), dataset: { dropRow: tp.id, goal: g.id } });
+
+    const grip = h('span', { class: 'tp-grip' + (open ? '' : ' off'), title: open ? 'Drag to reorder, or drop on a day or weekend' : '', 'aria-hidden': 'true' }, open ? icon('grip', 'sm') : null);
+    const num = P.selMode && open
+      ? h('button', { type: 'button', class: 'pt-check', role: 'checkbox', 'aria-checked': String(picked), 'aria-label': `Select ${tp.title}`, onclick: () => { if (picked) P.sel.delete(tp.id); else P.sel.add(tp.id); render(); } }, icon('check'))
+      : h('span', { class: 'tp-n' }, n);
+
+    let name;
+    if (P.editTopic === tp.id) {
+      name = h('input', { type: 'text', class: 'tp-name', value: tp.title, maxlength: '200', 'aria-label': 'Part name', dataset: { topic: tp.id } });
+      const done = (save) => { P.editTopic = null; const v = name.value.trim(); if (save && v && v !== tp.title) run(() => api(`/api/plan/topics/${tp.id}`, { method: 'PATCH', body: { title: v, from } })); else render(); };
+      name.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); });
+      name.addEventListener('blur', () => { if (P.editTopic === tp.id) done(true); });
+      P.refocus = `topic:${tp.id}`;
+    } else {
+      name = h('button', { type: 'button', class: 'tp-title', title: 'Rename', onclick: () => { P.editTopic = tp.id; render(); } }, tp.title);
+    }
+    const time = h('input', { type: 'text', class: 'tp-time', value: fmtPart(tp.mins, g.day_mins), 'aria-label': `Time for ${tp.title}`, title: 'For example 3h, 90m or 2 days', autocomplete: 'off' });
+    time.addEventListener('change', () => {
+      const v = parseDuration(time.value, { days: true, dm: g.day_mins, bare: true });
+      if (v == null || v < 5 || v > 100000) { time.value = fmtPart(tp.mins, g.day_mins); toast('Try 3h, 90m or 2 days'); return; }
+      run(() => api(`/api/plan/topics/${tp.id}`, { method: 'PATCH', body: { mins: v, from } }));
+    });
+    const more = iconBtn('more', `More for ${tp.title}`, () => partMenu(g, tp, more), 'tp-more');
+    li.append(grip, num, name,
+      h('div', { class: 'tp-meta' }, whenChip(g, tp), h('label', { class: 'tp-d' }, time), h('span', { class: 'tp-prog' }, `${fmtMins(ts.doneMins)}/${fmtMins(tp.mins)}`),
+        tp.join_prev ? h('span', { class: 'chip', title: 'Shares the day of the part above' }, 'same day as above') : null),
+      more);
+    if (open) makeDrag(li, () => partPayload(g, tp), '.tp-grip');
+    return li;
+  }
+
+  function groupHead(g, name, parts) {
+    const key = `${g.id}|${name}`;
+    const shut = P.shut.has(key);
+    const open = parts.filter((t) => isOpen(g, t));
+    const mins = parts.reduce((n, t) => n + t.mins, 0);
+    const doneMins = parts.reduce((n, t) => n + P.topicStats(t).doneMins, 0);
+    const days = open.flatMap((t) => partOpen(g, t).map((x) => x.day)).sort();
+    const range = days.length ? (days[0] === days[days.length - 1] ? `${D.wd(days[0])} ${D.short(days[0])}` : `${D.wd(days[0])} ${D.short(days[0])} – ${D.wd(days[days.length - 1])} ${D.short(days[days.length - 1])}`) : 'all done';
+    const allPicked = open.length > 0 && open.every((t) => P.sel.has(t.id));
+    const more = iconBtn('more', `More for group ${name}`, () => groupMenu(g, name, parts, more), 'tp-more');
+    const head = h('li', { class: 'grp-head' + (shut ? ' shut' : ''), dataset: { dropGrp: name, goal: g.id } },
+      P.selMode && open.length
+        ? h('button', { type: 'button', class: 'pt-check', role: 'checkbox', 'aria-checked': String(allPicked), 'aria-label': `Select all of ${name}`, onclick: () => { for (const t of open) { if (allPicked) P.sel.delete(t.id); else P.sel.add(t.id); } render(); } }, icon('check'))
+        : h('button', { type: 'button', class: 'grp-chev', 'aria-expanded': String(!shut), 'aria-label': `${shut ? 'Open' : 'Close'} ${name}`, onclick: () => { if (shut) P.shut.delete(key); else P.shut.add(key); saveCollapsed(); render(); } }, icon('right', 'sm')),
+      h('button', { type: 'button', class: 'grp-name', title: shut ? 'Open this group' : 'Close this group', onclick: () => { if (shut) P.shut.delete(key); else P.shut.add(key); saveCollapsed(); render(); } }, icon('layers', 'sm'), name),
+      h('span', { class: 'grp-sum' }, `${plural(parts.length, 'part')} · ${fmtMins(doneMins)}/${fmtMins(mins)} · ${range}`),
+      more,
+      h('div', { class: 'grp-bar' }, bar(doneMins, mins)));
+    return head;
+  }
+
+  function selBar(g) {
+    const ids = selIds(g);
+    const picked = ids.map((id) => topicById.get(id));
+    const mins = picked.reduce((n, tp) => n + partMinsLeft(g, tp), 0);
+    const none = !ids.length;
+    const b = (label, ic, fn, cls = '') => h('button', { type: 'button', class: `btn sm ${cls}`.trim(), disabled: none ? '' : null, onclick: fn }, icon(ic, 'sm'), label);
+    const anyGrp = picked.some((t) => t.grp);
+    return h('div', { class: 'sel-bar', role: 'region', 'aria-label': 'Selected parts' },
+      h('div', { class: 'sel-what' }, h('b', {}, none ? 'Tick the parts you want' : `${ids.length} selected`), none ? null : h('span', { class: 'muted tiny' }, `${fmtMins(mins)} to do`)),
+      h('div', { class: 'sel-acts' },
+        b('Put on a day', 'calendar', () => placeDialog(g, ids, { mode: 'day' }), 'primary'),
+        b('Make a weekend', 'sun', () => placeDialog(g, ids, { mode: 'weekend' })),
+        b('Group…', 'layers', () => groupDialog(g, ids)),
+        anyGrp ? b('Ungroup', 'x', () => { ungroupParts(g, ids); clearPick(); }) : null,
+        h('button', { type: 'button', class: 'btn sm', onclick: () => { clearPick(); render(); } }, 'Done')));
+  }
+
+  function partsSection(g) {
+    const tps = topicsByGoal.get(g.id) || [];
+    const wrap = h('div', { class: 'parts' });
+    const openAll = tps.filter((t) => isOpen(g, t)).map((t) => t.id);
+    wrap.append(h('div', { class: 'parts-head' }, h('h4', {}, 'Parts'), h('span', { class: 'spacer' }),
+      P.selMode && openAll.length ? h('button', { type: 'button', class: 'btn sm', onclick: () => { P.sel = new Set(P.sel.size === openAll.length ? [] : openAll); render(); } }, P.sel.size === openAll.length ? 'Select none' : 'Select all') : null,
+      tps.length ? h('button', { type: 'button', class: 'btn sm' + (P.selMode ? ' primary' : ''), 'aria-pressed': String(P.selMode), onclick: () => { if (P.selMode) clearPick(); else P.selMode = true; render(); } }, icon('check', 'sm'), P.selMode ? 'Stop selecting' : 'Select parts') : null));
+    const hint = tps.length ? tip('parts', h('b', {}, 'Drag a part by its dots '), 'to reorder it, or drop it on a day or weekend (the calendar on the left works too). Use ', h('b', {}, 'Select parts'), ' to bundle several into one day, a weekend or a named group.') : null;
+    if (hint) wrap.append(hint);
+    if (!tps.length) { wrap.append(h('p', { class: 'muted' }, 'No parts yet. Add the first one below.')); return wrap; }
+
+    const list = h('ol', { class: 'topics' });
+    let i = 0;
+    while (i < tps.length) {
+      const tp = tps[i];
+      if (tp.grp) {
+        const parts = [];
+        let j = i;
+        while (j < tps.length && tps[j].grp === tp.grp) parts.push(tps[j++]);
+        list.append(groupHead(g, tp.grp, parts));
+        if (!P.shut.has(`${g.id}|${tp.grp}`)) parts.forEach((p, k) => list.append(partRow(g, p, i + k + 1, true)));
+        i = j;
+      } else { list.append(partRow(g, tp, i + 1, false)); i++; }
+    }
+    wrap.append(list);
+    if (P.selMode) wrap.append(selBar(g));
+    return wrap;
+  }
+
   /* ================= Goals view ================= */
   function viewGoals() {
     const out = [];
@@ -912,7 +1383,7 @@
       return h('i', { class: cls, title: `${t.title} (${fmtMins(t.mins)}), ${D.wd(t.day)} ${D.short(t.day)}` });
     });
     const card = h('section', { class: 'ws-card goal' + (g.archived ? ' archived' : '') + (open ? ' open' : '') });
-    card.append(h('button', { type: 'button', class: 'goal-head', 'aria-expanded': String(open), onclick: () => { P.openGoal = open ? null : g.id; render(); } },
+    card.append(h('button', { type: 'button', class: 'goal-head', 'aria-expanded': String(open), onclick: () => { P.openGoal = open ? null : g.id; clearPick(); render(); } },
       h('div', { class: 'goal-title' }, h('h3', {}, g.title), h('span', { class: `chip ${stCls}` }, g.archived ? 'Archived' : stLabel)),
       h('div', { class: 'goal-sub' }, `${D.short(g.start)} to ${D.short(st.end)} · ${maskLabel(g.days_mask)} · ${fmtMins(g.day_mins)} a day`)));
     card.append(h('div', { class: 'goal-prog' }, bar(st.doneMins, st.totalMins), h('span', {}, st.totalMins ? `${fmtMins(st.doneMins)} of ${fmtMins(st.totalMins)} done` : 'No parts yet')));
@@ -931,40 +1402,8 @@
 
   function goalDetail(g, st) {
     const today = D.today();
-    const tps = topicsByGoal.get(g.id) || [];
     const box = h('div', { class: 'goal-detail' });
-    const table = h('ol', { class: 'topics' });
-    tps.forEach((tp, i) => {
-      const ts = P.topicStats(tp);
-      const from = D.today();
-      const joined = tp.join_prev && i > 0;
-      let name;
-      if (P.editTopic === tp.id) {
-        name = h('input', { type: 'text', class: 'tp-name', value: tp.title, maxlength: '200', 'aria-label': 'Part name' });
-        const done = (save) => { P.editTopic = null; const v = name.value.trim(); if (save && v && v !== tp.title) run(() => api(`/api/plan/topics/${tp.id}`, { method: 'PATCH', body: { title: v, from } })); else render(); };
-        name.addEventListener('keydown', (e) => { if (e.key === 'Enter') done(true); else if (e.key === 'Escape') done(false); });
-        name.addEventListener('blur', () => { if (P.editTopic === tp.id) done(true); });
-        P.refocus = `topic:${tp.id}`;
-        name.dataset.topic = tp.id;
-      } else {
-        name = h('button', { type: 'button', class: 'tp-title', title: 'Rename', onclick: () => { P.editTopic = tp.id; render(); } }, tp.title);
-      }
-      const time = h('input', { type: 'text', class: 'tp-time', value: fmtPart(tp.mins, g.day_mins), 'aria-label': `Time for ${tp.title}`, title: 'For example 3h, 90m or 2 days', autocomplete: 'off' });
-      time.addEventListener('change', () => {
-        const v = parseDuration(time.value, { days: true, dm: g.day_mins, bare: true });
-        if (v == null || v < 5 || v > 100000) { time.value = fmtPart(tp.mins, g.day_mins); toast('Try 3h, 90m or 2 days'); return; }
-        run(() => api(`/api/plan/topics/${tp.id}`, { method: 'PATCH', body: { mins: v, from } }));
-      });
-      table.append(h('li', { class: 'topic' + (ts.total && ts.done === ts.total ? ' done' : '') + (joined ? ' joined' : '') },
-        h('span', { class: 'tp-n' }, i + 1), name,
-        h('label', { class: 'tp-d' }, time),
-        h('span', { class: 'tp-prog' }, `${fmtMins(ts.doneMins)}/${fmtMins(tp.mins)}`),
-        h('span', { class: 'tp-act' },
-          iconBtn('left', joined ? 'Already on the same day as the part above' : 'Join the part above: share its day', () => { if (!joined && i > 0) run(() => api(`/api/plan/topics/${tp.id}`, { method: 'PATCH', body: { join: true, from } })); }, 'rot-up' + (i === 0 || joined ? ' dim' : '')),
-          iconBtn('right', joined ? 'Separate from the part above: its own day' : 'Not joined to the part above', () => { if (joined) run(() => api(`/api/plan/topics/${tp.id}`, { method: 'PATCH', body: { join: false, from } })); }, 'rot-down' + (joined ? '' : ' dim')),
-          arm(h('button', { type: 'button', class: 'icon-btn danger', 'aria-label': `Delete ${tp.title}`, title: 'Delete this part' }, icon('trash')), () => run(() => api(`/api/plan/topics/${tp.id}?from=${from}`, { method: 'DELETE' })), 'Delete?'))));
-    });
-    box.append(tps.length ? table : h('p', { class: 'muted' }, 'No parts yet. Add the first one below.'));
+    box.append(partsSection(g));
 
     const tIn = h('input', { type: 'text', class: 'tp-new', placeholder: 'New part, e.g. Docker', maxlength: '200', 'aria-label': 'New part name' });
     const dIn = h('input', { type: 'text', class: 'tp-time', value: fmtPart(g.day_mins, g.day_mins), 'aria-label': 'Time for the new part', title: 'For example 3h, 90m or 2 days', autocomplete: 'off' });
@@ -1139,7 +1578,7 @@
     return !!(a && el.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type !== 'checkbox' && a.type !== 'date')));
   }
   function safeRender() {
-    if (CB.section === 'plan' && typing()) { P.stale = true; CB.emit('data'); return; }
+    if (CB.section === 'plan' && (typing() || DRAG.active)) { P.stale = true; CB.emit('data'); return; }
     render();
   }
   $('#planMain').addEventListener('focusout', () => { if (P.stale) setTimeout(() => { if (!typing()) { P.stale = false; render(); } }, 0); });

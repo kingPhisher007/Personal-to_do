@@ -127,6 +127,8 @@ async function initSchema(pool) {
     ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS mins INTEGER;
     ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS habit_id INTEGER REFERENCES habits(id) ON DELETE SET NULL;
     ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS occ_day DATE;
+    -- v1.4: named groups of parts
+    ALTER TABLE topics ADD COLUMN IF NOT EXISTS grp TEXT;
     CREATE UNIQUE INDEX IF NOT EXISTS plan_tasks_habit_occ ON plan_tasks(habit_id, occ_day) WHERE habit_id IS NOT NULL;
   `);
   // one-time upgrade of data made before v1.3: a topic day was a full day, "weekends too" meant all seven days
@@ -244,6 +246,58 @@ async function reflow(client, goalId, fromDay, countMoves) {
   for (const [tp, day, mins, seq] of inserts) {
     await client.query('INSERT INTO plan_tasks (goal_id, topic_id, title, day, mins, seq) VALUES ($1,$2,$3,$4,$5,$6)', [goalId, tp.id, tp.title, day, mins, seq]);
   }
+}
+
+const satOf = (s) => addDays(s, 5 - dowMon(s)); // the Saturday of the week a day is in (Monday-first weeks)
+const nextAllowed = (mask, from) => { let d = from; for (let i = 0; i < 14 && !maskHas(mask, d); i++) d = addDays(d, 1); return d; };
+
+// Put the unfinished work of some parts of one goal on chosen days, and pin it there (so "Reschedule the rest" leaves it alone).
+//   mode 'day':     every part's first session goes on `to`; a part that needs more sessions continues on the goal's next days.
+//   mode 'weekend': sessions fill Saturday up to a full day, then Sunday (the weekend `to` is in).
+// Returns [{ id, day }] for the tasks that moved.
+async function placeParts(client, goalId, topicIds, to, mode, cap, today) {
+  const g = (await client.query('SELECT id, days_mask FROM goals WHERE id = $1', [goalId])).rows[0];
+  if (!g) throw httpError(404, 'That goal no longer exists');
+  const tps = (await client.query('SELECT id FROM topics WHERE goal_id = $1 AND id = ANY($2::int[]) ORDER BY position, id', [goalId, topicIds])).rows;
+  if (!tps.length) throw bad('Pick at least one part');
+  const ids = tps.map((t) => t.id);
+  const rows = (await client.query(
+    'SELECT id, topic_id, day, mins FROM plan_tasks WHERE topic_id = ANY($1::int[]) AND done = FALSE ORDER BY topic_id, seq, id', [ids])).rows;
+  const byTopic = new Map();
+  for (const r of rows) (byTopic.get(r.topic_id) || byTopic.set(r.topic_id, []).get(r.topic_id)).push(r);
+  const moving = new Set(rows.map((r) => r.id));
+  const plan = []; // [id, newDay]
+  if (mode === 'weekend') {
+    const sat = satOf(to);
+    const days = [sat, addDays(sat, 1)].filter((d) => d >= today); // a weekend that has begun only has its rest left
+    if (!days.length) throw bad('That weekend is already over');
+    const load = new Map(days.map((d) => [d, 0]));
+    const skipIds = moving.size ? [...moving] : [];
+    (await client.query('SELECT day, mins FROM plan_tasks WHERE day = ANY($1::date[]) AND NOT (id = ANY($2::int[]))', [days, skipIds]))
+      .rows.forEach((r) => load.set(r.day, (load.get(r.day) || 0) + minsOf(r.mins)));
+    for (const id of ids) for (const t of byTopic.get(id) || []) {
+      const m = minsOf(t.mins);
+      const day = days.find((d) => load.get(d) === 0 || load.get(d) + m <= cap) || days[days.length - 1];
+      load.set(day, load.get(day) + m);
+      plan.push([t.id, day]);
+    }
+  } else {
+    const mask = g.days_mask & ALL_DAYS || 31;
+    for (const id of ids) {
+      let d = to;
+      for (const t of byTopic.get(id) || []) { plan.push([t.id, d]); d = nextAllowed(mask, addDays(d, 1)); }
+    }
+  }
+  const changed = plan.filter(([id, day]) => rows.find((r) => r.id === id).day !== day);
+  if (changed.length) {
+    await client.query(
+      `UPDATE plan_tasks t SET day = v.day, manual = TRUE, moved = t.moved + 1, orig_day = COALESCE(t.orig_day, t.day)
+         FROM (SELECT unnest($1::int[]) AS id, unnest($2::date[]) AS day) v WHERE t.id = v.id`, [changed.map((c) => c[0]), changed.map((c) => c[1])]);
+  }
+  // sessions that were already on the right day are pinned too
+  const same = plan.filter(([id, day]) => rows.find((r) => r.id === id).day === day).map((c) => c[0]);
+  if (same.length) await client.query('UPDATE plan_tasks SET manual = TRUE WHERE id = ANY($1::int[])', [same]);
+  return { moved: changed.length, placed: plan.length, parts: ids.length, days: [...new Set(plan.map((p) => p[1]))].sort() };
 }
 
 async function renumberTopics(client, goalId) {
@@ -365,7 +419,7 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
     await tx((c) => ensureHabits(c, todayOf(req.query.today)));
     const [goals, topics, tasks, weeks, thr, habits, dm] = await Promise.all([
       pool.query(`SELECT ${GOAL_COLS} FROM goals ORDER BY archived, start_date DESC, id DESC`),
-      pool.query('SELECT id, goal_id, title, days, position, mins, join_prev FROM topics ORDER BY goal_id, position, id'),
+      pool.query('SELECT id, goal_id, title, days, position, mins, join_prev, grp FROM topics ORDER BY goal_id, position, id'),
       pool.query(`SELECT ${TASK_COLS} FROM plan_tasks ORDER BY day, id LIMIT 20000`),
       pool.query('SELECT week_start AS start, focus, outcome, review, rating FROM week_notes ORDER BY week_start DESC LIMIT 400'),
       getMeta('plan_threshold'),
@@ -448,6 +502,63 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
     await tx(async (c) => {
       if (clear) await c.query('UPDATE plan_tasks SET manual = FALSE WHERE goal_id = $1 AND topic_id IS NOT NULL AND done = FALSE', [id]);
       await reflow(c, id, from, true);
+    });
+    notify('plan');
+    res.json({ ok: true });
+  }));
+
+
+  // Put parts of a goal on a day, or share a weekend between them. `topic_ids` are the parts, `to` is any date, `mode` is 'day' or 'weekend'.
+  app.post('/api/plan/goals/:id/place', wrap(async (req, res) => {
+    const gid = idOf(req);
+    const b = req.body || {};
+    const topicIds = Array.isArray(b.topic_ids) ? [...new Set(b.topic_ids.map(Number).filter((n) => Number.isInteger(n) && n > 0))].slice(0, 200) : [];
+    if (!topicIds.length) throw bad('Pick at least one part');
+    const to = needDay(b.to, 'The day');
+    const mode = b.mode === 'weekend' ? 'weekend' : 'day';
+    const today = todayOf(b.today);
+    const out = await tx(async (c) => {
+      const r = await placeParts(c, gid, topicIds, to, mode, await getDayMins(c), today);
+      await reflow(c, gid, today, false); // the parts you did not place close up and flow around the ones you did
+      return r;
+    });
+    if (out.moved || out.placed) notify('plan');
+    res.json(out);
+  }));
+
+  // Reorder the parts of a goal and/or change their groups in one step (what drag and drop sends).
+  //   ids: every part of the goal, in the new order.   grp: optional { "<partId>": "Group name" | null }
+  app.post('/api/plan/goals/:id/arrange', wrap(async (req, res) => {
+    const gid = idOf(req);
+    const b = req.body || {};
+    const ids = Array.isArray(b.ids) ? b.ids.map(Number) : [];
+    const from = todayOf(b.from);
+    await tx(async (c) => {
+      const g = (await c.query('SELECT id FROM goals WHERE id = $1', [gid])).rows[0];
+      if (!g) throw httpError(404, 'That goal no longer exists');
+      const cur = (await c.query('SELECT id, position, join_prev, grp FROM topics WHERE goal_id = $1 ORDER BY position, id FOR UPDATE', [gid])).rows;
+      const have = new Set(cur.map((t) => t.id));
+      if (ids.length !== cur.length || new Set(ids).size !== ids.length || ids.some((i) => !have.has(i))) throw httpError(409, 'The parts changed on another device. Refreshed, try again.');
+      const prevOld = new Map(cur.map((t, i) => [t.id, i ? cur[i - 1].id : null]));
+      const grpOf = new Map(cur.map((t) => [t.id, t.grp]));
+      if (b.grp && typeof b.grp === 'object') {
+        for (const [k, v] of Object.entries(b.grp)) {
+          const id = Number(k);
+          if (!have.has(id)) continue;
+          grpOf.set(id, v == null || v === '' ? null : text(v, 80, { name: 'The group name' }) || null);
+        }
+      }
+      let reorder = false;
+      for (let i = 0; i < ids.length; i++) {
+        const id = ids[i];
+        const t = cur.find((x) => x.id === id);
+        const prevNew = i ? ids[i - 1] : null;
+        if (prevNew !== prevOld.get(id)) reorder = true;
+        // a part that now sits under a different neighbour no longer shares that neighbour's day
+        const join = t.join_prev && prevNew === prevOld.get(id) && i > 0;
+        await c.query('UPDATE topics SET position = $2, grp = $3, join_prev = $4 WHERE id = $1', [id, i + 1, grpOf.get(id), join]);
+      }
+      if (reorder || b.relay === true) await reflow(c, gid, from, false);
     });
     notify('plan');
     res.json({ ok: true });
@@ -803,10 +914,10 @@ async function* exportLines(client) {
   for (const g of goals.rows) {
     yield { type: 'goal', uid: g.uid, title: g.title, start_date: g.start_date, days: g.days, weekends: g.weekends, notes: g.notes, archived: g.archived, created_at: g.created_at, day_mins: g.day_mins, days_mask: g.days_mask };
   }
-  const topics = await client.query('SELECT id, uid, goal_id, title, days, position, created_at, mins, join_prev FROM topics ORDER BY goal_id, position, id');
+  const topics = await client.query('SELECT id, uid, goal_id, title, days, position, created_at, mins, join_prev, grp FROM topics ORDER BY goal_id, position, id');
   const topicUid = new Map(topics.rows.map((t) => [t.id, t.uid]));
   for (const t of topics.rows) {
-    yield { type: 'topic', uid: t.uid, goal_uid: goalUid.get(t.goal_id), title: t.title, days: t.days, position: t.position, created_at: t.created_at, mins: t.mins, join_prev: t.join_prev };
+    yield { type: 'topic', uid: t.uid, goal_uid: goalUid.get(t.goal_id), title: t.title, days: t.days, position: t.position, created_at: t.created_at, mins: t.mins, join_prev: t.join_prev, grp: t.grp };
   }
   const habits = await client.query('SELECT id, uid, title, mins, days_mask, start_date, note, active, generated_to, created_at FROM habits ORDER BY id');
   const habitUid = new Map(habits.rows.map((h) => [h.id, h.uid]));
@@ -865,11 +976,11 @@ async function importLine(client, o, ctx) {
       const gid = ctx.goalIds.get(o.goal_uid);
       if (!UID_OK(o.uid) || !gid) return true;
       const r = await client.query(
-        `INSERT INTO topics (uid, goal_id, title, days, position, created_at, mins, join_prev) VALUES ($1,$2,$3,$4,$5,COALESCE($6, NOW()),$7,$8)
+        `INSERT INTO topics (uid, goal_id, title, days, position, created_at, mins, join_prev, grp) VALUES ($1,$2,$3,$4,$5,COALESCE($6, NOW()),$7,$8,$9)
          ON CONFLICT (uid) DO UPDATE SET uid = EXCLUDED.uid RETURNING id, (xmax = 0) AS fresh`,
         [o.uid, gid, String(o.title || 'Topic').slice(0, 200), Math.min(120, Math.max(1, Number(o.days) || 1)), Number(o.position) || 0, asDate(o.created_at),
           Number.isInteger(o.mins) && o.mins >= 5 ? Math.min(100000, o.mins) : Math.min(120, Math.max(1, Number(o.days) || 1)) * DEFAULT_DAY_MINS,
-          o.join_prev === true]);
+          o.join_prev === true, typeof o.grp === 'string' && o.grp.trim() ? o.grp.trim().slice(0, 80) : null]);
       ctx.topicIds.set(o.uid, r.rows[0].id);
       if (r.rows[0].fresh) add('topics');
       return true;

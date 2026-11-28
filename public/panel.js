@@ -102,7 +102,7 @@
       const st = P && P.loaded ? P.dayStatus(day) : 'none';
       const wrote = Dy && Dy.loaded && Dy.has(day);
       const cls = 'cal-d' + (day === today ? ' today' : '') + (day === CB.focusDay ? ' sel' : '') + (D.isWeekend(day) ? ' we' : '');
-      cells.push(h('button', { type: 'button', class: cls, title: `${D.long(day)}${wrote ? '. Logbook written' : ''}`, 'aria-label': D.long(day), onclick: () => CB.openDay(day) },
+      cells.push(h('button', { type: 'button', class: cls, title: `${D.long(day)}${wrote ? '. Logbook written' : ''}`, 'aria-label': D.long(day), onclick: () => CB.openDay(day), dataset: { dropDay: day } },
         h('span', {}, d), h('span', { class: 'dots' }, st !== 'none' ? h('i', { class: 'pd ' + st }) : null, wrote ? h('i', { class: 'dd' }) : null)));
     }
     const shift = (n) => { const dt = new Date(y, m - 1 + n, 1, 12); calMonth = `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}`; renderSide(); };
