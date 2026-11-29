@@ -43,26 +43,24 @@ const limitOrNull = (v) => (v === null || v === undefined || v === '' ? null : m
 const PERIODS = ['week', 'month', 'year'];
 const needPeriod = (p) => { if (!PERIODS.includes(p)) throw bad('Pick week, month or year'); return p; };
 
-// The period a day falls in: weeks run Monday to Sunday, months and years are calendar ones.
+// A budget starts on the day you pick and runs a full week, month or year from it:
+// Wednesday 26 Nov to Tuesday 2 Dec, 29 Nov to 28 Dec, 29 Nov 2026 to 28 Nov 2027. The next one starts the day after.
+function addMonths(day, n) {
+  const d = new Date(parseDay(day));
+  const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n + 1, 0)).getUTCDate();
+  return fmtDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n, Math.min(d.getUTCDate(), last)));
+}
 function rangeOf(period, day) {
-  const t = parseDay(day);
-  const d = new Date(t);
-  if (period === 'week') {
-    const start = addDays(day, -((d.getUTCDay() + 6) % 7));
-    return [start, addDays(start, 6)];
-  }
-  if (period === 'month') {
-    return [fmtDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)), fmtDay(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0))];
-  }
-  return [fmtDay(Date.UTC(d.getUTCFullYear(), 0, 1)), fmtDay(Date.UTC(d.getUTCFullYear(), 11, 31))];
+  if (period === 'week') return [day, addDays(day, 6)];
+  return [day, addDays(addMonths(day, period === 'month' ? 1 : 12), -1)];
 }
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-function defaultName(period, start) {
-  const d = new Date(parseDay(start));
-  if (period === 'month') return `${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;
-  if (period === 'year') return String(d.getUTCFullYear());
-  return `Week of ${d.getUTCDate()} ${MONTHS[d.getUTCMonth()].slice(0, 3)} ${d.getUTCFullYear()}`;
+function defaultName(period, start, end) {
+  const a = new Date(parseDay(start)), z = new Date(parseDay(end));
+  const m = (d) => MONTHS[d.getUTCMonth()].slice(0, 3);
+  const from = `${a.getUTCDate()} ${m(a)}${a.getUTCFullYear() !== z.getUTCFullYear() ? ' ' + a.getUTCFullYear() : ''}`;
+  return `${from} to ${z.getUTCDate()} ${m(z)} ${z.getUTCFullYear()}`;
 }
 
 /* ---------- schema ---------- */
@@ -171,7 +169,7 @@ function mount(app, { pool, notify }) {
     const savings = money(b.savings ?? 0, 'Savings');
     const carry = money(b.carry_in ?? 0, 'The amount carried over', { min: -1e9 });
     checkMoney(total, carry, savings);
-    const name = text(b.name, 120) || defaultName(period, start);
+    const name = text(b.name, 120) || defaultName(period, start, end);
     const list = Array.isArray(b.cats) ? b.cats.slice(0, 40) : [];
     const out = await tx(async (c) => {
       let rolledFrom = null;

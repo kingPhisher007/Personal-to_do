@@ -20,15 +20,20 @@
   };
   const PERIOD_LABEL = { week: 'week', month: 'month', year: 'year' };
 
-  function rangeOf(period, day) {
-    const d = D.parse(day);
-    if (period === 'week') { const s = D.weekStart(day); return [s, D.add(s, 6)]; }
-    const y = d.getFullYear(), m = d.getMonth();
-    const pad = (n) => String(n).padStart(2, '0');
-    if (period === 'month') return [`${y}-${pad(m + 1)}-01`, `${y}-${pad(m + 1)}-${pad(new Date(y, m + 1, 0).getDate())}`];
-    return [`${y}-01-01`, `${y}-12-31`];
+  // A budget starts on the day you pick and runs a full week, month or year from it (26 Nov to 2 Dec, 29 Nov to 28 Dec, ...)
+  const pad2 = (n) => String(n).padStart(2, '0');
+  function addMonths(day, n) {
+    const [y, m, d] = day.split('-').map(Number);
+    const t = new Date(y, m - 1 + n, 1);
+    const last = new Date(t.getFullYear(), t.getMonth() + 1, 0).getDate();
+    return `${t.getFullYear()}-${pad2(t.getMonth() + 1)}-${pad2(Math.min(d, last))}`;
   }
-  const rangeText = (b) => (b.period === 'year' ? b.start_date.slice(0, 4) : `${D.short(b.start_date)} to ${D.short(b.end_date)} ${b.end_date.slice(0, 4)}`);
+  function rangeOf(period, day) {
+    if (period === 'week') return [day, D.add(day, 6)];
+    return [day, D.add(addMonths(day, period === 'month' ? 1 : 12), -1)];
+  }
+  const rangeLabel = (s, e) => `${D.short(s)}${s.slice(0, 4) !== e.slice(0, 4) ? ' ' + s.slice(0, 4) : ''} to ${D.short(e)} ${e.slice(0, 4)}`;
+  const rangeText = (b) => rangeLabel(b.start_date, b.end_date);
   const clampDay = (b, day) => (day < b.start_date ? b.start_date : day > b.end_date ? b.end_date : day);
 
   /* ================= numbers for one budget ================= */
@@ -140,7 +145,7 @@
 
     function recalc() {
       const [s, e] = rangeOf(period.value, startDay.value || D.today());
-      range.textContent = period.value === 'year' ? s.slice(0, 4) : `${D.short(s)} to ${D.short(e)} ${e.slice(0, 4)}`;
+      range.textContent = `${PERIOD_LABEL[period.value][0].toUpperCase() + PERIOD_LABEL[period.value].slice(1)} runs ${rangeLabel(s, e)}`;
       const t = parseMoney(total.value || 0), sv = parseMoney(savings.value || 0);
       const spendable = (Number.isNaN(t) ? 0 : t) + carry - (Number.isNaN(sv) ? 0 : sv);
       const limits = r2(rows.reduce((a, r) => { const v = parseMoney(r.lm.value); return a + (Number.isNaN(v) ? 0 : v); }, 0));
