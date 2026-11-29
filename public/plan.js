@@ -251,13 +251,18 @@
   }
   P.addTask = addTask;
 
+  const MAX_MOVES = 5; // the server enforces this; the app hides the move options once a task has used them
+  const locked = (t) => (t.moved || 0) >= MAX_MOVES;
   const patchTask = (t, body) => run(() => api(`/api/plan/tasks/${t.id}`, { method: 'PATCH', body }));
   const removeTask = (t) => run(() => api(`/api/plan/tasks/${t.id}`, { method: 'DELETE' }));
 
   async function moveTasks(ids, body, msg) {
     if (!ids.length) return;
     const r = await run(() => api('/api/plan/move', { method: 'POST', body: { ids, ...body } }));
-    if (r) toast(msg || `Moved ${r.moved} ${r.moved === 1 ? 'task' : 'tasks'}`);
+    if (r) {
+      const lk = r.locked ? ` ${r.locked} stayed put: moved ${MAX_MOVES} times already.` : '';
+      toast(r.moved ? ((msg && ids.length === 1 ? msg : `Moved ${r.moved} ${r.moved === 1 ? 'task' : 'tasks'}`) + lk) : (lk.trim() || 'Nothing to move'));
+    }
   }
 
   async function fitTasks(ids) {
@@ -368,7 +373,7 @@
     const today = D.today();
     const tomorrow = D.add(today, 1);
     const opts = [];
-    if (!t.done) {
+    if (!t.done && !locked(t)) {
       if (t.day !== today) opts.push({ label: 'Move to today', icon: 'arrow', onSelect: () => moveTasks([t.id], { to: today }, 'Moved to today') });
       if (t.day !== tomorrow) opts.push({ label: 'Move to tomorrow', icon: 'arrow', onSelect: () => moveTasks([t.id], { to: tomorrow }, 'Moved to tomorrow') });
       if (D.dow(t.day) < 5) { const we = weekendOf(t.day); if (we !== t.day) opts.push({ label: 'Move to this weekend', icon: 'arrow', onSelect: () => moveTasks([t.id], { to: we }, `Moved to ${D.wd(we)} ${D.short(we)}`) }); }
@@ -390,7 +395,7 @@
     const goal = t.goal_id ? goalById.get(t.goal_id) : null;
     const late = !t.done && t.day < today && !t.habit_id;
     const li = h('li', { class: 'pt' + (t.done ? ' done' : '') + (late ? ' late' : '') + (o.compact ? ' compact' : ''), dataset: { id: t.id } });
-    if (!t.done && !o.noDrag) {
+    if (!t.done && !o.noDrag && !locked(t)) {
       const go = (to) => { if (t.day !== to) moveTasks([t.id], { to }, `Moved to ${D.wd(to)} ${D.short(to)}`); };
       makeDrag(li, () => ({ label: CB.trunc(t.title, 30), onDay: go, onWeekend: (sat) => go(D.dow(t.day) === 6 ? D.add(sat, 1) : sat) }));
     }
@@ -414,7 +419,7 @@
     if (t.topic_id && (partCount.get(t.topic_id) || 0) > 1) meta.append(h('span', { class: 'chip' }, `part ${t.seq} of ${partCount.get(t.topic_id)}`));
     if (goal && !o.noGoal) meta.append(h('span', { class: 'chip goal', title: goal.title }, CB.trunc(goal.title, 22)));
     if (o.showDay) meta.append(h('span', { class: 'chip late' }, `${D.wd(t.day)} ${D.short(t.day)}`));
-    if (t.moved > 0) meta.append(h('span', { class: 'chip warn', title: `Moved ${t.moved} ${t.moved === 1 ? 'time' : 'times'}` }, `moved ${t.moved}×`));
+    if (t.moved > 0) meta.append(h('span', { class: 'chip warn', title: locked(t) && !t.done ? `Moved ${MAX_MOVES} times. It cannot be moved again.` : `Moved ${t.moved} ${t.moved === 1 ? 'time' : 'times'} (up to ${MAX_MOVES})` }, locked(t) && !t.done ? `moved ${t.moved}×, stays here` : `moved ${t.moved}× of ${MAX_MOVES}`));
     if (t.note && !P.openNotes.has(t.id)) meta.append(h('button', { type: 'button', class: 'chip time', title: 'Show the feedback you left', onclick: () => { P.openNotes.add(t.id); P.refocus = `note:${t.id}`; render(); } }, icon('text', 'sm'), 'feedback'));
 
     const more = iconBtn('more', 'More: move, set time, note, delete', () => taskMenu(t, more), 'pt-more');

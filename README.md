@@ -124,3 +124,9 @@ Files live in the backup too, so it can be large. Share links keep working as lo
 - **Print / PDF** prints just the report; choose "Save as PDF" in the print window.
 - Backups are now format 6 (they include saved reports); an older app cannot restore them.
 - The Start day check from v1.6.2 is unchanged.
+
+## v1.7.1: a task can be moved only 5 times
+
+- Once a task has been moved 5 times it stays on its day. The Move options and drag-and-drop are no longer offered for it, and its chip reads "moved 5×, stays here". Before that the chip counts up, "moved 2× of 5".
+- It holds everywhere: the task menu, drag and drop, "Fit into free time", bulk moves such as "Carry to next week" (those tasks are skipped and the message says how many stayed), placing goal parts, and automatic rescheduling of a goal.
+- You can still rename it, change its time, add feedback, tick it done or delete it. Moves already made on existing tasks count.

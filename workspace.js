@@ -150,6 +150,9 @@ async function initSchema(pool) {
 const DEFAULT_DAY_MINS = 480; // a "whole day"
 const UNKNOWN_MINS = 30;      // what a task with no time counts as when filling days
 const ALL_DAYS = 127;
+// A task can be moved this many times. After that it stays on its day.
+const MAX_MOVES = 5;
+const LOCKED_MSG = `That task has already been moved ${MAX_MOVES} times and cannot be moved again.`;
 const dowMon = (s) => (new Date(parseDay(s)).getUTCDay() + 6) % 7; // Monday = 0 ... Sunday = 6
 const maskHas = (mask, s) => ((mask >> dowMon(s)) & 1) === 1;
 const cleanMask = (v) => { const n = Number(v); return Number.isInteger(n) && n >= 1 && n <= 127 ? n : null; };
@@ -174,7 +177,8 @@ async function reflow(client, goalId, fromDay, countMoves) {
   const cap = Math.max(30, g.day_mins);
   const topics = (await client.query('SELECT id, title, mins, join_prev FROM topics WHERE goal_id = $1 ORDER BY position, id', [goalId])).rows;
   const all = (await client.query(
-    'SELECT id, topic_id, day, done, manual, mins FROM plan_tasks WHERE goal_id = $1 ORDER BY topic_id, seq, id', [goalId])).rows;
+    'SELECT id, topic_id, day, done, manual, mins, moved FROM plan_tasks WHERE goal_id = $1 ORDER BY topic_id, seq, id', [goalId])).rows;
+  for (const t of all) if (t.moved >= MAX_MOVES) t.manual = true; // a task moved the most times stays where it is
   const used = new Map();
   const use = (day, m) => used.set(day, (used.get(day) || 0) + m);
   const byTopic = new Map();
@@ -262,7 +266,7 @@ async function placeParts(client, goalId, topicIds, to, mode, cap, today) {
   if (!tps.length) throw bad('Pick at least one part');
   const ids = tps.map((t) => t.id);
   const rows = (await client.query(
-    'SELECT id, topic_id, day, mins FROM plan_tasks WHERE topic_id = ANY($1::int[]) AND done = FALSE ORDER BY topic_id, seq, id', [ids])).rows;
+    'SELECT id, topic_id, day, mins, moved FROM plan_tasks WHERE topic_id = ANY($1::int[]) AND done = FALSE ORDER BY topic_id, seq, id', [ids])).rows;
   const byTopic = new Map();
   for (const r of rows) (byTopic.get(r.topic_id) || byTopic.set(r.topic_id, []).get(r.topic_id)).push(r);
   const moving = new Set(rows.map((r) => r.id));
@@ -288,6 +292,8 @@ async function placeParts(client, goalId, topicIds, to, mode, cap, today) {
       for (const t of byTopic.get(id) || []) { plan.push([t.id, d]); d = nextAllowed(mask, addDays(d, 1)); }
     }
   }
+  const lockedIds = new Set(rows.filter((r) => r.moved >= MAX_MOVES).map((r) => r.id));
+  for (const p of plan) if (lockedIds.has(p[0])) p[1] = rows.find((r) => r.id === p[0]).day; // moved the most times: stays
   const changed = plan.filter(([id, day]) => rows.find((r) => r.id === id).day !== day);
   if (changed.length) {
     await client.query(
@@ -297,7 +303,7 @@ async function placeParts(client, goalId, topicIds, to, mode, cap, today) {
   // sessions that were already on the right day are pinned too
   const same = plan.filter(([id, day]) => rows.find((r) => r.id === id).day === day).map((c) => c[0]);
   if (same.length) await client.query('UPDATE plan_tasks SET manual = TRUE WHERE id = ANY($1::int[])', [same]);
-  return { moved: changed.length, placed: plan.length, parts: ids.length, days: [...new Set(plan.map((p) => p[1]))].sort() };
+  return { moved: changed.length, placed: plan.length, locked: lockedIds.size, parts: ids.length, days: [...new Set(plan.map((p) => p[1]))].sort() };
 }
 
 async function renumberTopics(client, goalId) {
@@ -500,7 +506,7 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
     const from = needDay(req.body && req.body.from, 'The date');
     const clear = req.body && req.body.keep_manual === false;
     await tx(async (c) => {
-      if (clear) await c.query('UPDATE plan_tasks SET manual = FALSE WHERE goal_id = $1 AND topic_id IS NOT NULL AND done = FALSE', [id]);
+      if (clear) await c.query('UPDATE plan_tasks SET manual = FALSE WHERE goal_id = $1 AND topic_id IS NOT NULL AND done = FALSE AND moved < $2', [id, MAX_MOVES]);
       await reflow(c, id, from, true);
     });
     notify('plan');
@@ -672,8 +678,9 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
     }
     if (!sets.length) return res.json({ ok: true });
     const row = await tx(async (c) => {
-      const before = (await c.query('SELECT topic_id, goal_id, mins FROM plan_tasks WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const before = (await c.query('SELECT topic_id, goal_id, mins, moved, day FROM plan_tasks WHERE id = $1 FOR UPDATE', [id])).rows[0];
       if (!before) throw httpError(404, 'That task no longer exists');
+      if (b.day !== undefined && before.moved >= MAX_MOVES && needDay(b.day, 'The day') !== before.day) throw bad(LOCKED_MSG);
       const r = await c.query(`UPDATE plan_tasks SET ${sets.join(', ')} WHERE id = $1 RETURNING ${TASK_COLS}`, vals);
       // changing the time of a task that belongs to a part changes the part's total
       if (b.mins !== undefined && before.topic_id) {
@@ -713,22 +720,26 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
     const shift = b.shift !== undefined ? intIn(b.shift, -366, 366, 'The shift') : null;
     if (to === null && shift === null) throw bad('Say where to move them');
     const moved = await tx(async (c) => {
-      const { rows } = await c.query('SELECT id, day FROM plan_tasks WHERE id = ANY($1::int[]) AND done = FALSE', [ids]);
+      const { rows } = await c.query('SELECT id, day, moved FROM plan_tasks WHERE id = ANY($1::int[]) AND done = FALSE', [ids]);
       const newIds = [];
+      let locked = 0;
       const newDays = [];
       for (const t of rows) {
         const nd = to !== null ? to : addDays(t.day, shift);
-        if (nd !== t.day) { newIds.push(t.id); newDays.push(nd); }
+        if (nd === t.day) continue;
+        if (t.moved >= MAX_MOVES) { locked++; continue; }
+        newIds.push(t.id); newDays.push(nd);
       }
       if (newIds.length) {
         await c.query(
           `UPDATE plan_tasks t SET day = v.day, manual = TRUE, moved = t.moved + 1, orig_day = COALESCE(t.orig_day, t.day)
              FROM (SELECT unnest($1::int[]) AS id, unnest($2::date[]) AS day) v WHERE t.id = v.id`, [newIds, newDays]);
       }
-      return newIds.length;
+      return { n: newIds.length, locked };
     });
-    if (moved) notify('plan');
-    res.json({ moved });
+    if (moved.locked && !moved.n && ids.length === 1) throw bad(LOCKED_MSG);
+    if (moved.n) notify('plan');
+    res.json({ moved: moved.n, locked: moved.locked });
   }));
 
   // "Fit into free time": give each missed task the earliest day that still has room for it.
@@ -741,11 +752,11 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
       const cap = await getDayMins(c);
       const tasks = (await c.query(
         `SELECT t.id, t.day, t.mins, g.days_mask, g.archived FROM plan_tasks t LEFT JOIN goals g ON g.id = t.goal_id
-          WHERE t.id = ANY($1::int[]) AND t.done = FALSE AND t.habit_id IS NULL ORDER BY t.day, t.id`, [ids])).rows;
+          WHERE t.id = ANY($1::int[]) AND t.done = FALSE AND t.habit_id IS NULL AND t.moved < $2 ORDER BY t.day, t.id`, [ids, MAX_MOVES])).rows;
       if (!tasks.length) return { moved: 0, placed: [] };
       const horizon = addDays(from, 150);
       const load = new Map();
-      (await c.query('SELECT day, mins FROM plan_tasks WHERE day >= $1 AND day <= $2 AND done = FALSE AND NOT (id = ANY($3::int[]))', [from, horizon, ids]))
+      (await c.query('SELECT day, mins FROM plan_tasks WHERE day >= $1 AND day <= $2 AND done = FALSE AND NOT (id = ANY($3::int[]))', [from, horizon, tasks.map((t) => t.id)]))
         .rows.forEach((r) => load.set(r.day, (load.get(r.day) || 0) + minsOf(r.mins)));
       const newIds = [], newDays = [];
       for (const t of tasks) {
