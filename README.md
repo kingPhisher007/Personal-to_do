@@ -22,6 +22,7 @@ One Node service serves both the app and the API, so you only deploy one thing t
 - **Parts of a goal: place, bundle, group, drag.** In a goal, the date beside each part is a button: tap it to put the part on any day, or on a weekend. *Select parts* lets you tick several and make them one day's work, a weekend (Saturday fills to a full day, the rest goes to Sunday), or a named *group*. Groups fold up, show their own progress and date range, and can be moved as a whole from their ... menu. Drag a part by its dots to reorder it, drop it on a group to put it inside, or drop it on a day or weekend in the tray that appears at the bottom (the month calendar on the left works too). Works with a mouse and with a finger: on a phone use the dots, or press and hold a row. Parts you place stay put when you press "Reschedule the rest", and the parts you did not place flow around them. Esc cancels a drag.
 - **Logbook.** (called the diary in earlier versions) One entry per day for the whole year, saved as you type. Mood, tags, optional prompts (work, life, wins, struggles, tomorrow), a year grid coloured by mood, month list, search, "on this day" from earlier years, and a warning if another device changed the same day.
 - **Themes.** The palette button in the top bar sets a *style* (Wood shelves, or Plain paper: flat, warm off-white, one accent) and a *mode* (Auto, Always light, Always dark). Auto is light from 06:00 to 19:00 and dark otherwise, following the clock on the device. Both choices are remembered per device.
+- **Budget.** (v1.5) A budget for a week, a month or a year, in Ghana cedis (GH₵). Enter the money you have and the savings you want to set aside; what you can spend is the money minus savings. Log spending with an amount, category, note and date: it comes off what is left, and the bar and the big "Left to spend" figure change colour as it runs down (green, then amber from 70%, red from 90% or when over). Categories (Food, Transport, Entertainment, Others to start, plus your own) each have a limit and their own bar, and you are warned when one goes over or when limits add up to more than you can spend. Edit or delete any spending record, category or budget. **Roll leftover into next week/month/year** starts the next budget with the leftover carried in as extra money (an overspend is carried as a deduction) and copies your categories and limits. A budget card also sits in the side panel, and Ctrl K has "Budget: add spending". Budgets and spending are in backups (backup format 4; older backups still restore).
 - Phone layout, search across text and file names.
 
 ## Run locally
@@ -92,3 +93,16 @@ Files live in the backup too, so it can be large. Share links keep working as lo
 - Side panel no longer overflows with long titles.
 - Upgrades existing data automatically (old topic days become full days; "weekends too" becomes every day). Backup format 3 still restores older backups.
 - Feedback on tasks: leave a hidden note via the ... menu; it shows only as a small "feedback" chip until clicked (v1.3.1).
+
+
+## v1.5: budget
+
+- New Budget section (side panel and Ctrl K). New tables `budgets`, `budget_cats`, `budget_spend` are created automatically on start; nothing existing changes.
+- Server code is in `budget.js`, the page in `public/budget.js`. Deleting a category keeps its spending (shown as "No category"). Spending must be dated inside the budget's period.
+- Backups include budgets (format 4). A backup made by v1.5 cannot be restored into an older version of the app.
+
+## v1.6: weeks drawn from a month, and money in
+
+- **Draw from a bigger budget.** On a month budget, "Draw a week from this month" (on a year: "Draw a month") takes an amount out of it for the smaller budget. The bigger budget's "Left to spend" drops by what it gave out, and if the smaller one is overspent the extra comes out of the bigger one too. The smaller budget shows what its parent has left, a link back to it, and the parent lists everything drawn from it. The suggested amount is a fair share of what is left. Rolling a week over keeps it under the same month while the new week starts inside it.
+- **Money in.** Each budget has a Money in card for salary, gifts or anything that arrives during the period (amount, where from, date). It adds to what you can spend, rolls over with the leftover, and can be edited or deleted. Ctrl K has "Budget: add money in".
+- Backups are format 5 and include which budget was drawn from which, and money in. New column and table are added automatically on start. Deleting a bigger budget leaves the smaller ones standing on their own.

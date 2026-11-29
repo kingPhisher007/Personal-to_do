@@ -33,7 +33,7 @@
   CB.emit = (e, a) => { for (const f of L[e] || []) { try { f(a); } catch (err) { console.error(err); } } };
 
   /* ================= sections ================= */
-  const SECTIONS = [['clip', 'Clipboard', 'inbox'], ['plan', 'Plan', 'target'], ['diary', 'Logbook', 'book']];
+  const SECTIONS = [['clip', 'Clipboard', 'inbox'], ['plan', 'Plan', 'target'], ['budget', 'Budget', 'wallet'], ['diary', 'Logbook', 'book']];
   CB.section = store.get('section', 'clip');
   if (!SECTIONS.some(([id]) => id === CB.section)) CB.section = 'clip';
   CB.focusDay = D.today();
@@ -44,6 +44,7 @@
     store.set('section', id);
     $('#main').classList.toggle('hidden', id !== 'clip');
     $('#planMain').classList.toggle('hidden', id !== 'plan');
+    $('#budgetMain').classList.toggle('hidden', id !== 'budget');
     $('#diaryMain').classList.toggle('hidden', id !== 'diary');
     closeDrawer();
     renderSide();
@@ -162,6 +163,19 @@
     return card;
   }
 
+  function budgetCard() {
+    const B = CB.B;
+    if (!B || !B.loaded) return null;
+    const b = B.current();
+    if (!b) return null;
+    const st = B.stats(b);
+    return h('section', { class: 'side-card' }, h('h3', {}, 'Budget ', h('span', {}, b.name)),
+      h('div', { class: 'bar ' + B.tone(st) }, h('i', { style: `width:${Math.min(100, Math.round(st.pct))}%` })),
+      h('button', { type: 'button', class: 'side-goal', onclick: () => { B.sel = b.id; setSection('budget'); } },
+        h('b', {}, st.left < 0 ? `${B.fmt(-st.left)} over` : `${B.fmt(st.left)} left`),
+        h('span', { class: 'muted tiny' }, `${B.fmt(st.used)} used of ${B.fmt(st.spendable)}`)));
+  }
+
   let busy = false;
   function renderSide() {
     const el = side();
@@ -169,7 +183,7 @@
     const a = document.activeElement;
     if (a && el.contains(a) && a.tagName === 'INPUT' && a.value) { busy = true; return; } // do not wipe a task being typed
     busy = false;
-    el.replaceChildren(sectionNav(), calendar(), todayCard(), goalsCard());
+    el.replaceChildren(...[sectionNav(), calendar(), todayCard(), budgetCard(), goalsCard()].filter(Boolean));
     if (CB.sideRefocus) { CB.sideRefocus = false; const f = el.querySelector('.mini-add'); if (f) f.focus(); }
   }
   side().addEventListener('focusout', () => { if (busy) setTimeout(renderSide, 0); });
@@ -180,6 +194,7 @@
   CB.cmds.push(() => [
     { group: 'Go to', icon: 'inbox', label: 'Clipboard', run: () => setSection('clip') },
     { group: 'Go to', icon: 'target', label: 'Plan', run: () => setSection('plan') },
+    { group: 'Go to', icon: 'wallet', label: 'Budget', run: () => setSection('budget') },
     { group: 'Go to', icon: 'book', label: 'Logbook', run: () => setSection('diary') },
   ]);
 

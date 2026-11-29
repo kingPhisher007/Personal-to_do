@@ -38,6 +38,7 @@
     menu: '<line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/>',
     calendar: '<rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/>',
     book: '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    wallet: '<path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>',
     target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
     grip: '<circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/>',
     layers: '<path d="m12 2 10 5-10 5L2 7z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/>',
@@ -314,7 +315,7 @@
     pendingTypes = new Set();
     try {
       // planner and diary changes do not touch the clipboard entries, so skip that request for them
-      const onlyWorkspace = types.size > 0 && [...types].every((t) => t === 'plan' || t === 'diary');
+      const onlyWorkspace = types.size > 0 && [...types].every((t) => t === 'plan' || t === 'diary' || t === 'budget');
       if (!onlyWorkspace) {
         const d = await api('/api/items');
         S.offset = Date.parse(d.now) - Date.now();
@@ -1419,7 +1420,8 @@
           [age == null ? null : `Database set up ${agoText(age)}.`, last == null ? 'No backup downloaded yet.' : `Last backup ${agoText(last)}.`,
             info.trashed ? `${plural(info.trashed, 'entry', 'entries')} in the trash.` : null,
             info.goals ? `${plural(info.goals, 'goal')} with ${plural(info.plan_tasks, 'planned day')}.` : null,
-            info.diary ? `${plural(info.diary, 'logbook entry', 'logbook entries')}.` : null].filter(Boolean).join(' ')));
+            info.diary ? `${plural(info.diary, 'logbook entry', 'logbook entries')}.` : null,
+            info.budgets ? `${plural(info.budgets, 'budget')} with ${plural(info.budget_spend, 'spending record')}.` : null].filter(Boolean).join(' ')));
     }
 
     body.append(h('div', { class: 'b-sec' },
@@ -1446,15 +1448,17 @@
     if (!r.ok) return r.error;
     const a = r.added || {};
     const s = r.skipped || {};
-    const wsAdded = (a.goals || 0) + (a.tasks || 0) + (a.diary || 0) + (a.weeks || 0);
+    const wsAdded = (a.goals || 0) + (a.tasks || 0) + (a.diary || 0) + (a.weeks || 0) + (a.budgets || 0) + (a.spends || 0) + (a.incomes || 0);
     if (!a.items && !wsAdded) {
-      const here = (s.items || 0) + (s.goals || 0) + (s.tasks || 0) + (s.diary || 0);
+      const here = (s.items || 0) + (s.goals || 0) + (s.tasks || 0) + (s.diary || 0) + (s.budgets || 0) + (s.spends || 0) + (s.incomes || 0);
       return here ? 'Nothing new to restore. Everything in this backup is already here.' : 'This backup has nothing to restore.';
     }
     const parts = [];
     if (a.items || a.files) parts.push(`Restored ${plural(a.items, 'entry', 'entries')} and ${plural(a.files, 'file')}.`);
     if (a.goals || a.tasks) parts.push(`Restored ${plural(a.goals || 0, 'goal')} and ${plural(a.tasks || 0, 'planned day')}.`);
     if (a.diary) parts.push(`Restored ${plural(a.diary, 'logbook entry', 'logbook entries')}.`);
+    if (a.incomes) parts.push(`Restored ${plural(a.incomes, 'money-in record')}.`);
+    if (a.budgets || a.spends) parts.push(`Restored ${plural(a.budgets || 0, 'budget')} and ${plural(a.spends || 0, 'spending record')}.`);
     if (s.items) parts.push(`${s.items} ${s.items === 1 ? 'was' : 'were'} already here.`);
     if (s.expired) parts.push(`${s.expired} had already auto-deleted.`);
     return parts.join(' ');

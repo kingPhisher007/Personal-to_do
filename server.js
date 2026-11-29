@@ -8,6 +8,7 @@ const { Readable, pipeline } = require('stream');
 const { StringDecoder } = require('string_decoder');
 const { Pool } = require('pg');
 const workspace = require('./workspace');
+const budget = require('./budget');
 
 const PORT = process.env.PORT || 3000;
 const DATABASE_URL = process.env.DATABASE_URL;
@@ -19,7 +20,7 @@ const IS_PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
 const SESSION_DAYS = 30;
 const MAX_TTL_SECONDS = 30 * 86400;
 const TRASH_DAYS = Math.max(1, Number(process.env.TRASH_DAYS || 30));
-const BACKUP_FORMAT = 3;
+const BACKUP_FORMAT = 5;
 
 for (const [k, v] of Object.entries({ DATABASE_URL, APP_USER, APP_PASSWORD, SESSION_SECRET })) {
   if (!v) {
@@ -83,6 +84,7 @@ async function initDb() {
     CREATE INDEX IF NOT EXISTS shares_item_idx ON shares(item_id);
   `);
   await workspace.initSchema(pool);
+  await budget.initSchema(pool);
 }
 
 /* ---------- live updates (Server-Sent Events) ---------- */
@@ -647,6 +649,7 @@ const setMeta = (key, value) =>
 
 // planner and diary routes
 workspace.mount(app, { pool, notify, getMeta, setMeta });
+budget.mount(app, { pool, notify });
 
 app.get('/api/backup/info', async (req, res, next) => {
   try {
@@ -658,7 +661,8 @@ app.get('/api/backup/info', async (req, res, next) => {
       getMeta('last_backup_at'),
     ]);
     const ws = await workspace.exportCounts(pool);
-    res.json({ ...it.rows[0], ...fl.rows[0], ...sh.rows[0], plan_tasks: ws.tasks, goals: ws.goals, habits: ws.habits, diary: ws.diary, db_created_at: created, last_backup_at: last, now: new Date().toISOString() });
+    const bg = await budget.exportCounts(pool);
+    res.json({ ...it.rows[0], ...fl.rows[0], ...sh.rows[0], plan_tasks: ws.tasks, goals: ws.goals, habits: ws.habits, diary: ws.diary, budgets: bg.budgets, budget_spend: bg.budget_spend, db_created_at: created, last_backup_at: last, now: new Date().toISOString() });
   } catch (e) { next(e); }
 });
 
@@ -691,7 +695,7 @@ app.get('/api/backup', async (req, res, next) => {
       if (!gz.write(JSON.stringify(obj) + '\n')) await new Promise((r) => { gz.once('drain', r); gz.once('close', r); });
     };
 
-    await put({ type: 'meta', app: 'clipboard-todo', format: BACKUP_FORMAT, exported_at: new Date().toISOString(), counts: { items: items.rows.length, files: files.rows.length, shares: shares.rows.length, ...(await workspace.exportCounts(client)) } });
+    await put({ type: 'meta', app: 'clipboard-todo', format: BACKUP_FORMAT, exported_at: new Date().toISOString(), counts: { items: items.rows.length, files: files.rows.length, shares: shares.rows.length, ...(await workspace.exportCounts(client)), ...(await budget.exportCounts(client)) } });
 
     const filesByItem = new Map();
     for (const f of files.rows) {
@@ -718,6 +722,7 @@ app.get('/api/backup', async (req, res, next) => {
       nShares++;
     }
     for await (const line of workspace.exportLines(client)) await put(line);
+    for await (const line of budget.exportLines(client)) await put(line);
     await put({ type: 'end', counts: { items: nItems, files: nFiles, shares: nShares } });
     await new Promise((resolve) => { res.once('finish', resolve); res.once('close', resolve); gz.end(); });
     if (!aborted) await setMeta('last_backup_at', new Date().toISOString());
@@ -838,7 +843,7 @@ app.post('/api/backup/import', async (req, res, next) => {
       } else if (o.type === 'end') {
         ended = true;
       } else {
-        await workspace.importLine(client, o, wsCtx); // goals, topics, plan tasks, weeks, diary
+        if (!(await workspace.importLine(client, o, wsCtx))) await budget.importLine(client, o, wsCtx); // goals, topics, plan tasks, weeks, diary, then budgets
       }
     }
 
