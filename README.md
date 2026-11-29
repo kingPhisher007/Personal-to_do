@@ -115,3 +115,12 @@ Files live in the backup too, so it can be large. Share links keep working as lo
 ## v1.6.2: change the start day of a budget
 
 - Edit budget now has a **Start day**. Changing it moves the whole period (a week, month or year from that day). It is refused if spending or money-in records would fall outside the new dates, or if a smaller budget drawn from it would start outside them. Use this to fix budgets made before v1.6.1, which started on the 1st or on Monday.
+
+## v1.7: reports
+
+- New **Report** tab: Week, Month or Year, with previous/next and "This week/month/year". Weeks start on Monday like the planner; months and years are calendar ones.
+- Each report covers tasks (done, missed, by goal, per day), habits and streaks, money (spent, money in, per day, where it went, biggest spends), logbook (entries, average mood, tags) and the weekly review, plus a comparison with the period before and a few plain sentences at the top.
+- **Finished periods are saved automatically** (last 26 weeks, 12 months, 5 years). **Save a copy** keeps the current one as it is now. Saved copies show the period as it was when saved.
+- **Print / PDF** prints just the report; choose "Save as PDF" in the print window.
+- Backups are now format 6 (they include saved reports); an older app cannot restore them.
+- The Start day check from v1.6.2 is unchanged.

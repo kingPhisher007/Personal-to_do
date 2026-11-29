@@ -33,7 +33,7 @@
   CB.emit = (e, a) => { for (const f of L[e] || []) { try { f(a); } catch (err) { console.error(err); } } };
 
   /* ================= sections ================= */
-  const SECTIONS = [['clip', 'Clipboard', 'inbox'], ['plan', 'Plan', 'target'], ['budget', 'Budget', 'wallet'], ['diary', 'Logbook', 'book']];
+  const SECTIONS = [['clip', 'Clipboard', 'inbox'], ['plan', 'Plan', 'target'], ['budget', 'Budget', 'wallet'], ['report', 'Report', 'chart'], ['diary', 'Logbook', 'book']];
   CB.section = store.get('section', 'clip');
   if (!SECTIONS.some(([id]) => id === CB.section)) CB.section = 'clip';
   CB.focusDay = D.today();
@@ -45,6 +45,7 @@
     $('#main').classList.toggle('hidden', id !== 'clip');
     $('#planMain').classList.toggle('hidden', id !== 'plan');
     $('#budgetMain').classList.toggle('hidden', id !== 'budget');
+    $('#reportMain').classList.toggle('hidden', id !== 'report');
     $('#diaryMain').classList.toggle('hidden', id !== 'diary');
     closeDrawer();
     renderSide();
@@ -195,6 +196,7 @@
     { group: 'Go to', icon: 'inbox', label: 'Clipboard', run: () => setSection('clip') },
     { group: 'Go to', icon: 'target', label: 'Plan', run: () => setSection('plan') },
     { group: 'Go to', icon: 'wallet', label: 'Budget', run: () => setSection('budget') },
+    { group: 'Go to', icon: 'chart', label: 'Report', run: () => setSection('report') },
     { group: 'Go to', icon: 'book', label: 'Logbook', run: () => setSection('diary') },
   ]);
 
