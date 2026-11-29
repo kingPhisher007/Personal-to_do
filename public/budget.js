@@ -205,6 +205,10 @@
     const total = moneyIn(b.total, 'Money you have');
     const carry = moneyIn(b.carry_in, 'Carried over');
     const savings = moneyIn(b.savings, 'Savings');
+    const start = h('input', { type: 'date', class: 'b-in', value: b.start_date, required: true, 'aria-label': 'Start day' });
+    const runs = h('small', { class: 'muted tiny' });
+    const showRuns = () => { if (start.value) { const [s, e] = rangeOf(b.period, start.value); runs.textContent = `Runs ${rangeLabel(s, e)}`; } };
+    start.addEventListener('input', showRuns); showRuns();
     const err = h('p', { class: 'form-err', role: 'alert' });
     const del = h('button', { type: 'button', class: 'btn danger' }, icon('trash', 'sm'), 'Delete budget');
     arm(del, async () => {
@@ -217,12 +221,13 @@
       if (Number.isNaN(sv) || sv < 0) { err.textContent = 'Enter savings as a number.'; return; }
       if (Number.isNaN(cr)) { err.textContent = 'Carried over must be a number.'; return; }
       try {
-        const out = await api(`/api/budget/budgets/${b.id}`, { method: 'PATCH', body: { name: name.value.trim(), total: t, savings: sv, carry_in: cr } });
+        const out = await api(`/api/budget/budgets/${b.id}`, { method: 'PATCH', body: { name: name.value.trim(), total: t, savings: sv, carry_in: cr, start: start.value } });
         Object.assign(b, out);
         dlg.close(); render(); CB.renderSide();
       } catch (ex) { err.textContent = ex.message; }
     } },
       field('Name', name),
+      h('label', { class: 'field' }, h('span', {}, `Start day (a ${b.period} runs from it)`), start, runs),
       h('div', { class: 'wd-row' }, field('Money you have (GH₵)', total), field('Savings to set aside (GH₵)', savings)),
       field('Carried over from the last budget (GH₵)', carry, 'Normally filled in by Roll over. Change it only to correct a mistake.'),
       err,

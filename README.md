@@ -111,3 +111,7 @@ Files live in the backup too, so it can be large. Share links keep working as lo
 
 - A budget no longer snaps to Monday or the 1st. It starts on the day you pick (today by default) and runs a full period from it: a week made on Wednesday 25 Nov runs to Tuesday 1 Dec, a month from 29 Nov runs to 28 Dec, a year to the day before the same date next year. Rolling over starts the next one the day after. A month that starts on the 29th to 31st ends the day before the shortest matching date (31 Jan runs to 27 Feb). Budgets named automatically use their dates, like "29 Nov to 28 Dec 2026".
 - Budgets made earlier keep the dates they already have. The planner's weeks still start on Monday.
+
+## v1.6.2: change the start day of a budget
+
+- Edit budget now has a **Start day**. Changing it moves the whole period (a week, month or year from that day). It is refused if spending or money-in records would fall outside the new dates, or if a smaller budget drawn from it would start outside them. Use this to fix budgets made before v1.6.1, which started on the 1st or on Monday.

@@ -219,7 +219,20 @@ function mount(app, { pool, notify }) {
       const carry = b.carry_in !== undefined ? money(b.carry_in, 'The amount carried over', { min: -1e9 }) : cur.carry_in;
       const income = (await c.query('SELECT COALESCE(SUM(amount), 0)::float8 AS n FROM budget_income WHERE budget_id = $1', [id])).rows[0].n;
       checkMoney(total, carry, savings, income);
-      return (await c.query(`UPDATE budgets SET name=$2, total=$3, savings=$4, carry_in=$5 WHERE id=$1 RETURNING ${BUDGET_COLS}`, [id, name, total, savings, carry])).rows[0];
+      // moving the start day moves the whole period (a week, month or year from it)
+      let start = cur.start_date, end = cur.end_date;
+      if (b.start !== undefined && b.start !== cur.start_date) {
+        [start, end] = rangeOf(cur.period, needDay(b.start, 'The start date'));
+        const out = await c.query('SELECT (SELECT COUNT(*) FROM budget_spend WHERE budget_id = $1 AND (day < $2 OR day > $3))::int + (SELECT COUNT(*) FROM budget_income WHERE budget_id = $1 AND (day < $2 OR day > $3))::int AS n', [id, start, end]);
+        if (out.rows[0].n) throw bad(`${out.rows[0].n} spending or money-in record(s) are dated outside ${start} to ${end}. Change their dates first.`);
+        const kids = await c.query(`SELECT 1 FROM budgets WHERE parent_id = $1 AND (start_date < $2 OR start_date > $3) LIMIT 1`, [id, start, end]);
+        if (kids.rowCount) throw bad('A smaller budget drawn from this one would start outside the new dates.');
+        if (cur.parent_id) {
+          const par = (await c.query(`SELECT 1 FROM budgets WHERE id = $1 AND start_date <= $2 AND end_date >= $2`, [cur.parent_id, start])).rowCount;
+          if (!par) throw bad('The new start day is outside the budget this was drawn from.');
+        }
+      }
+      return (await c.query(`UPDATE budgets SET name=$2, total=$3, savings=$4, carry_in=$5, start_date=$6, end_date=$7 WHERE id=$1 RETURNING ${BUDGET_COLS}`, [id, name, total, savings, carry, start, end])).rows[0];
     });
     notify('budget');
     res.json(out);
