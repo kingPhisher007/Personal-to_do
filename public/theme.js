@@ -5,7 +5,8 @@
 (function () {
   var DAY_FROM = 6;
   var DAY_TO = 19;
-  var BAR = { wood: { light: '#b9864a', dark: '#6a4727' }, paper: { light: '#fffdf8', dark: '#25241f' } };
+  var BAR = { wood: { light: '#b9864a', dark: '#6a4727' }, paper: { light: '#fffdf8', dark: '#25241f' },
+    glass: { light: '#d9d4f5', dark: '#1a1730' }, ios: { light: '#eef0f5', dark: '#0c0d12' } };
 
   function read(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
   function write(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* storage blocked */ } }
@@ -14,7 +15,13 @@
   if (mode !== 'auto' && mode !== 'light' && mode !== 'dark') mode = 'auto';
   var wall = read('wall') === 'off' ? 'off' : 'on';
   var style = read('style');
-  if (style !== 'wood' && style !== 'paper') style = 'wood';
+  // first run of v2.0: start on the new iOS looks (glass with a mouse, light on touch). Any style can be picked again.
+  if (!read('v2')) {
+    style = window.matchMedia && matchMedia('(pointer: coarse)').matches ? 'ios' : 'glass';
+    wall = 'off';
+    write('style', style); write('wall', wall); write('v2', '1');
+  }
+  if (!BAR[style]) style = 'glass';
 
   var T = (window.Theme = {
     mode: mode,
@@ -29,7 +36,9 @@
       var r = T.resolve();
       var d = document.documentElement;
       d.dataset.theme = r;
-      d.dataset.style = T.style;
+      var ui = T.style === 'glass' || T.style === 'ios';
+      d.dataset.style = ui ? 'paper' : T.style; // the iOS looks build on the flat paper rules
+      if (ui) d.dataset.ui = T.style; else delete d.dataset.ui;
       d.dataset.wall = T.wall;
       var m = document.querySelector('meta[name="theme-color"]');
       if (m) m.content = BAR[T.style][r];

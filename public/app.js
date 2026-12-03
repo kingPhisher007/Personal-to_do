@@ -579,7 +579,7 @@
   /* ================= theme ================= */
   const Theme = window.Theme;
   const MODE_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' };
-  const STYLE_LABEL = { wood: 'Wood', paper: 'Paper' };
+  const STYLE_LABEL = { glass: 'iOS Glass', ios: 'iOS Light', wood: 'Wood shelves', paper: 'Plain paper' };
   function paintThemeBtn() {
     $('#themeBtn').replaceChildren(icon('palette'));
     $('#themeBtn').title = `Theme: ${STYLE_LABEL[Theme.style]}, ${MODE_LABEL[Theme.mode].toLowerCase()}${Theme.mode === 'auto' ? ` (${Theme.resolve()} now)` : ''}`;
@@ -591,7 +591,7 @@
     const anchor = $('#themeBtn');
     openMenu(anchor, null, [
       { head: 'Style' },
-      ...Object.entries(STYLE_LABEL).map(([v, label]) => ({ label: v === 'wood' ? 'Wood shelves' : 'Plain paper', radio: true, checked: Theme.style === v, onSelect: () => pickStyle(v) })),
+      ...Object.entries(STYLE_LABEL).map(([v, label]) => ({ label, radio: true, checked: Theme.style === v, onSelect: () => pickStyle(v) })),
       { head: 'Background picture' },
       { label: 'Show the picture', radio: true, checked: Theme.wall === 'on', onSelect: () => pickWall('on') },
       { label: 'Plain colour only', radio: true, checked: Theme.wall === 'off', onSelect: () => pickWall('off') },
@@ -1266,6 +1266,8 @@
       ...CB.cmds.flatMap((f) => f()),
       { group: 'App', icon: 'download', label: 'Download backup', run: downloadBackup },
       { group: 'App', icon: 'upload', label: 'Restore from a backup file', run: openBackup },
+      { group: 'Theme', icon: 'palette', label: 'Theme: iOS glass', hint: Theme.style === 'glass' ? 'Current' : '', run: () => pickStyle('glass') },
+      { group: 'Theme', icon: 'palette', label: 'Theme: iOS light', hint: Theme.style === 'ios' ? 'Current' : '', run: () => pickStyle('ios') },
       { group: 'Theme', icon: 'palette', label: 'Theme: wood shelves', hint: Theme.style === 'wood' ? 'Current' : '', run: () => pickStyle('wood') },
       { group: 'Theme', icon: 'palette', label: 'Theme: plain paper', hint: Theme.style === 'paper' ? 'Current' : '', run: () => pickStyle('paper') },
       { group: 'Theme', icon: 'palette', label: 'Theme: background picture on', hint: Theme.wall === 'on' ? 'Current' : '', run: () => pickWall('on') },
