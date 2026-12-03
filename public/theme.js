@@ -21,6 +21,8 @@
     wall = 'off';
     write('style', style); write('wall', wall); write('v2', '1');
   }
+  // v2.1: clear glass needs something to see through, so show the picture behind it (can be switched off again)
+  if (!read('v21')) { if (style === 'glass') { wall = 'on'; write('wall', wall); } write('v21', '1'); }
   if (!BAR[style]) style = 'glass';
 
   var T = (window.Theme = {

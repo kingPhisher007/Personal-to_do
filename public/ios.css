@@ -142,3 +142,50 @@ html[data-style='paper'][data-ui] .tabs:not(#nav) { background: var(--surface); 
 html[data-style='paper'][data-ui] .tabs:not(#nav) button { border: 0; border-radius: 999px; margin: 0; }
 html[data-style='paper'][data-ui] .tabs:not(#nav) button[aria-current='true'] { background: var(--raised); box-shadow: 0 4px 12px -6px rgba(0, 0, 0, .45); }
 html[data-style='paper'][data-ui] .drag-tray { background: var(--raised); }
+
+/* ===== v2.1: CLEAR glass. Barely any blur: the picture stays sharp, the glass is drawn by its edges and light. ===== */
+html[data-style='paper'][data-ui='glass'] { --blur: blur(1.5px) saturate(170%) brightness(1.04); --r: 26px; }
+html[data-style='paper'][data-ui='glass'][data-theme='light'] {
+  --surface: rgba(255, 255, 255, .34); --raised: rgba(255, 255, 255, .82); --inset: rgba(255, 255, 255, .3); --line: rgba(255, 255, 255, .8); --line-soft: rgba(255, 255, 255, .55);
+  --text: #0b0d12; --muted: #1f2433; --faint: #3d4357; --halo: rgba(255, 255, 255, .95); --pane: rgba(255, 255, 255, .1);
+  --glass-edge: inset 1.5px 1.5px 0 rgba(255, 255, 255, .98), inset -1.5px -1.5px 0 rgba(255, 255, 255, .6), inset 0 0 18px rgba(255, 255, 255, .45), 0 18px 36px -18px rgba(20, 20, 45, .55);
+}
+html[data-style='paper'][data-ui='glass'][data-theme='dark'] {
+  --surface: rgba(10, 12, 22, .46); --raised: rgba(18, 20, 32, .84); --inset: rgba(0, 0, 0, .28); --line: rgba(255, 255, 255, .32); --line-soft: rgba(255, 255, 255, .18);
+  --text: #fff; --muted: #e4e7f4; --faint: #c4c9dc; --halo: rgba(0, 0, 0, .9); --pane: rgba(8, 10, 20, .22);
+  --glass-edge: inset 1.5px 1.5px 0 rgba(255, 255, 255, .5), inset -1px -1px 0 rgba(255, 255, 255, .18), inset 0 0 20px rgba(255, 255, 255, .09), 0 22px 44px -20px rgba(0, 0, 0, .85);
+}
+html[data-ui='glass'] body { text-shadow: 0 0 8px var(--halo), 0 0 2px var(--halo); font-weight: 500; }
+html[data-ui='glass'] :is(.btn.primary, .dock i, .toast) { text-shadow: none; }
+/* a diagonal sheen on every pane */
+html[data-style='paper'][data-ui='glass'] :is(.composer, .entry, .ws-card, .side-card, .nt-side, .nt-editor, .top-in, .dock, #nav.tabs button) {
+  background-image: linear-gradient(135deg, rgba(255, 255, 255, .34) 0%, rgba(255, 255, 255, 0) 32%, rgba(255, 255, 255, 0) 72%, rgba(255, 255, 255, .16) 100%) !important;
+}
+html[data-style='paper'][data-ui='glass'] #nav.tabs button { background-color: rgba(var(--tint), .26); -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur); }
+html[data-style='paper'][data-ui='glass'] :is(.composer, .side-open .side, dialog.dlg, .menu) { -webkit-backdrop-filter: blur(9px) saturate(170%); backdrop-filter: blur(9px) saturate(170%); }
+html[data-style='paper'][data-ui='glass'] .composing #composer { background: var(--raised) !important; }
+html[data-ui='glass'] .compose-shade, html[data-style='paper'][data-ui='glass'] .scrim:not(.hidden) { background: rgba(10, 12, 25, .18); }
+
+/* PC: one thick glass window, with Today docked inside it on the right */
+@media (min-width: 1100px) {
+  html[data-style='paper'][data-ui='glass'] .body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; align-items: start; position: relative; max-width: 1380px; margin: 16px auto 128px; padding: 22px; gap: 20px; min-height: calc(100vh - 230px); isolation: isolate; }
+  html[data-style='paper'][data-ui='glass'] .body::before {
+    content: ''; position: absolute; inset: 0; z-index: -1; border-radius: 44px; background: linear-gradient(125deg, rgba(255, 255, 255, .3), transparent 28%, transparent 70%, rgba(255, 255, 255, .2)), var(--pane);
+    -webkit-backdrop-filter: var(--blur); backdrop-filter: var(--blur);
+    box-shadow: inset 3px 3px 1px -1px rgba(255, 255, 255, .95), inset -3px -3px 1px -1px rgba(255, 255, 255, .7), inset 0 0 34px rgba(255, 255, 255, .4), 0 0 0 1px rgba(255, 255, 255, .45), 0 40px 70px -30px rgba(10, 10, 30, .65);
+  }
+  html[data-style='paper'][data-ui='glass'] .content { grid-column: 1; grid-row: 1; }
+  html[data-style='paper'][data-ui='glass'] :is(.main, .main.wide) { padding-bottom: 0; max-width: none; }
+  html[data-style='paper'][data-ui='glass'] :is(.side, .side-open .side) { grid-column: 2; grid-row: 1; position: static; transform: none; visibility: visible; opacity: 1; width: auto; max-height: none; overflow: visible; padding: 0; background: none; border: 0; box-shadow: none; animation: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  html[data-style='paper'][data-ui='glass'] #nav.tabs { margin-top: 0; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  html[data-style='paper'][data-ui='glass'] :is(#feed, #shelf) { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
+  html[data-ui='glass'] .dock [data-id='today'] { display: none; }
+}
+html[data-style='paper'][data-ui] .entry > .actions { flex-wrap: nowrap; gap: 0; }
+html[data-style='paper'][data-ui='glass'] .entry > .actions .icon-btn { width: 31px; }
+html[data-style='paper'][data-ui='glass'][data-theme='light'] { --surface: rgba(255, 255, 255, .46); --pane: rgba(255, 255, 255, .14); }
+@media (min-width: 1100px) {
+  html[data-style='paper'][data-ui='glass'] #nav.tabs { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 9px; }
+  html[data-style='paper'][data-ui='glass'] #nav.tabs button { padding: 11px; }
+  html[data-style='paper'][data-ui='glass'] :is(#feed, #shelf) { grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
+}
