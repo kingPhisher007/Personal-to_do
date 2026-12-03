@@ -23,6 +23,8 @@
   }
   // v2.1: clear glass needs something to see through, so show the picture behind it (can be switched off again)
   if (!read('v21')) { if (style === 'glass') { wall = 'on'; write('wall', wall); } write('v21', '1'); }
+  // v2.2: new picture, shown on both iOS looks (can be switched off again)
+  if (!read('v22')) { if (style === 'glass' || style === 'ios') { wall = 'on'; write('wall', wall); } write('v22', '1'); }
   if (!BAR[style]) style = 'glass';
 
   var T = (window.Theme = {
@@ -35,7 +37,7 @@
       return h >= DAY_FROM && h < DAY_TO ? 'light' : 'dark';
     },
     apply: function () {
-      var r = T.resolve();
+      var r = T.style === 'glass' && T.wall === 'on' ? 'dark' : T.resolve(); // clear glass over a dark picture needs light text
       var d = document.documentElement;
       d.dataset.theme = r;
       var ui = T.style === 'glass' || T.style === 'ios';

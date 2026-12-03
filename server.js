@@ -269,7 +269,7 @@ function sharePageHead(title) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
 <title>${esc(title)}</title>
-<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="icon" href="/icons/icon.svg?v=2" type="image/svg+xml">
 <link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/share.css"></head><body>`;
 }
 
@@ -284,7 +284,7 @@ function sendShareHtml(res, status, html) {
   }).send(html);
 }
 
-const BRAND = `<a class="brand" href="/"><svg viewBox="0 0 128 128" width="26" height="26" aria-hidden="true"><use href="/icons/icon.svg#m"/></svg><span>Clipboard</span></a>`;
+const BRAND = `<a class="brand" href="/"><svg viewBox="0 0 128 128" width="26" height="26" aria-hidden="true"><use href="/icons/icon.svg?v=2#m"/></svg><span>Clipboard</span></a>`;
 
 function shareGone(res) {
   sendShareHtml(res, 404, `${sharePageHead('Link unavailable')}<main class="wrap">${BRAND}

@@ -1,13 +1,20 @@
 <svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 128 128" width="128" height="128">
   <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff9a76"/><stop offset=".5" stop-color="#e5559b"/><stop offset="1" stop-color="#5b4bd6"/></linearGradient>
+    <linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7ff0d4"/><stop offset="1" stop-color="#2fa8e0"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".88"/><stop offset="1" stop-color="#fff" stop-opacity=".42"/></linearGradient>
+    <radialGradient id="shine" cx=".25" cy="0" r=".9"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
     <symbol id="m" viewBox="0 0 128 128">
-      <rect width="128" height="128" rx="30" fill="#0f2a2e"/>
-      <rect x="36" y="34" width="56" height="70" rx="9" fill="none" stroke="#4fd1c0" stroke-width="7"/>
-      <rect x="50" y="24" width="28" height="18" rx="6" fill="#4fd1c0"/>
-      <path d="M48 62h32M48 76h20" stroke="#4fd1c0" stroke-width="6" stroke-linecap="round"/>
-      <path d="M48 90h14" stroke="#ffb02e" stroke-width="6" stroke-linecap="round"/>
-      <circle cx="72" cy="90" r="4.5" fill="#ffb02e"/>
+      <rect width="128" height="128" rx="30" fill="url(#bg)"/>
+      <rect width="128" height="128" rx="30" fill="url(#shine)"/>
+      <rect x="44" y="26" width="52" height="68" rx="14" fill="url(#back)" transform="rotate(13 70 60)"/>
+      <rect x="31" y="35" width="58" height="72" rx="15" fill="#2a1260" opacity=".2" transform="translate(2 5)"/>
+      <rect x="31" y="35" width="58" height="72" rx="15" fill="url(#glass)" stroke="#fff" stroke-width="2"/>
+      <rect x="46" y="27" width="28" height="17" rx="8.5" fill="#fff"/>
+      <circle cx="60" cy="35.5" r="3.5" fill="#e5559b"/>
+      <path d="M44 60h32M44 74h22" stroke="#4a2c8f" stroke-width="6.5" stroke-linecap="round" opacity=".8"/>
+      <path d="M45 90l7 7 15-15" fill="none" stroke="#e8436f" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
     </symbol>
   </defs>
-  <use href="#m" xlink:href="#m" width="128" height="128"/>
+  <use href="#m"/>
 </svg>

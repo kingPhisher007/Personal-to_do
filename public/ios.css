@@ -189,3 +189,5 @@ html[data-style='paper'][data-ui='glass'][data-theme='light'] { --surface: rgba(
   html[data-style='paper'][data-ui='glass'] #nav.tabs button { padding: 11px; }
   html[data-style='paper'][data-ui='glass'] :is(#feed, #shelf) { grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
 }
+/* v2.2: the picture is shown whole, centred on its own dark colour */
+html[data-style='paper'][data-ui][data-wall='on'], html[data-style='paper'][data-ui][data-wall='on'] body { background: #191919 url('/wallpaper.jpg?v=2') center / contain no-repeat fixed; }
