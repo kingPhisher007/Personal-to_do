@@ -1,0 +1,24 @@
+/* Guest access: owner dialog extras and the guest page. */
+.g-pill { cursor: pointer; font: inherit; font-size: 12px; background: none; }
+.g-pill.new { color: var(--warn); border-color: var(--warn); }
+#dlgGuest .s-body { max-height: 85vh; overflow-y: auto; }
+.g-form { display: grid; gap: 10px; margin-bottom: 10px; }
+.g-ver { border-top: 1px solid var(--line); padding: 10px 0; }
+.g-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.g-head span { color: var(--muted); font-size: 13px; flex: 1; }
+.g-diff { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--inset); border-radius: 8px; padding: 8px; font-size: 13px; max-height: 240px; overflow: auto; }
+.g-diff span { display: inline; }
+.g-diff .add { color: var(--ok); }
+.g-diff .del { color: var(--danger); }
+.g-page { max-width: 720px; margin: 0 auto; padding: 16px; }
+.g-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 8px 16px; }
+.g-top h1 { font-size: 20px; margin: 0; }
+.g-top small { color: var(--muted); font-size: 13px; }
+.g-msg { color: var(--text); background: var(--surface); border-radius: 8px; padding: 6px 12px; }
+.g-msg:empty { display: none; }
+.g-page #list > p, .g-card { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 12px; padding: 14px; margin: 12px 0; }
+.g-text, .g-task span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.g-task { display: flex; gap: 10px; padding: 4px 0; }
+.g-card textarea { width: 100%; box-sizing: border-box; background: var(--inset); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; }
+.g-file { display: block; color: var(--accent); margin-top: 8px; overflow-wrap: anywhere; }
+.g-row { display: flex; gap: 8px; margin-top: 12px; }

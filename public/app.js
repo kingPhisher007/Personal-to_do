@@ -6,6 +6,8 @@
   const NS = 'http://www.w3.org/2000/svg';
 
   const ICONS = {
+    eye: '<path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/>',
+    users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
     clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
@@ -290,7 +292,7 @@
   /* Bridge for the planner, diary and side panel (panel.js, plan.js, diary.js). They are separate files so this one stays small. */
   const CB = (window.CB = {
     $, h, icon, ICONS, store, api, toast, fail, openMenu, closeMenu, arm, iconBtn, S, MOD, trunc,
-    cmds: [], mods: [], started: false,
+    cmds: [], mods: [], started: false, redraw: () => render(),
     use(m) { this.mods.push(m); if (this.started && m.start) m.start(); },
     start() { this.started = true; for (const m of this.mods) if (m.start) m.start(); },
     stop() { this.started = false; for (const m of this.mods) if (m.stop) m.stop(); },
@@ -565,8 +567,9 @@
     e.preventDefault();
     $('#loginErr').textContent = '';
     try {
-      await api('/api/login', { method: 'POST', body: { username: $('#u').value, password: $('#p').value } });
+      const r = await api('/api/login', { method: 'POST', body: { username: $('#u').value, password: $('#p').value } });
       $('#p').value = '';
+      if (r.role === 'guest') return location.replace('/guest.html');
       enterApp();
     } catch (err) { $('#loginErr').textContent = err.message; }
   });
@@ -667,7 +670,7 @@
   const known = new Set();
   function signature(it, mode) {
     return JSON.stringify([
-      mode, it.text, it.done, it.done_lines, it.is_task, it.pinned_at, it.trashed_at, it.expires_at, it.ttl_seconds,
+      mode, it.guest_visible, it.guest_edited_at, it.guest_unseen, it.text, it.done, it.done_lines, it.is_task, it.pinned_at, it.trashed_at, it.expires_at, it.ttl_seconds,
       it.files.map((f) => f.id + f.name), it.shares.map((s) => s.token),
       S.edit && S.edit.id === it.id ? 'edit' : '',
     ]);
@@ -772,9 +775,11 @@
       { label: 'Auto-delete…', icon: 'clock', onSelect: () => openExpiryMenu(more, it) },
       { label: 'Attach files', icon: 'clip', onSelect: attach },
       { label: 'Edit', icon: 'pencil', onSelect: () => startEdit(it) },
+      ...(CB.G ? CB.G.menu(it) : []),
       { label: 'Move to trash', icon: 'trash', onSelect: () => trashItem(it.id) },
     ]), 'act-menu');
     a.append(more);
+    if (CB.G) a.append(...CB.G.buttons(it));
 
     if (text) a.append(iconBtn('copy', kind === 'link' ? 'Copy link' : kind === 'code' ? 'Copy code' : 'Copy text', () => copyText(copyPayload(it))));
     else if (it.files.length === 1 && imgs.length === 1) a.append(iconBtn('copy', 'Copy image', () => copyImage(imgs[0])));
@@ -809,7 +814,7 @@
       h('span', { class: 'ago', dataset: { ts: trash ? it.trashed_at : it.created_at, pre: trash ? 'Deleted ' : '' } },
         (trash ? 'Deleted ' : '') + fmtAgo(trash ? it.trashed_at : it.created_at)),
       it.expires_at ? h('span', { class: 'pill' }, icon('clock', 'sm'), h('span', { class: 'pill-t' })) : null,
-      goneIn);
+      goneIn, !trash && CB.G ? CB.G.pills(it) : null);
 
     const main = h('div', { class: 'e-main' });
     if (editing) main.append(buildEditor(it));
@@ -1537,6 +1542,7 @@
     if (shared) history.replaceState(null, '', '/');
     try {
       const me = await api('/api/me');
+      if (me.guest) return location.replace('/guest.html');
       if (me.loggedIn) {
         enterApp();
         if (shared === '1') toast('Saved from your share sheet');

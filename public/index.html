@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/workspace.css">
   <link rel="stylesheet" href="/paper.css">
+  <link rel="stylesheet" href="/guest.css">
 </head>
 <body>
 
@@ -48,6 +49,7 @@
         </button>
         <div class="top-actions">
           <div class="live" id="live" role="status" title="Live sync"><i></i><span>Connecting</span></div>
+          <button class="icon-btn" id="guestBtn" type="button" aria-label="Guest access" title="Guest access"></button>
           <button class="icon-btn" id="backupBtn" type="button" aria-label="Backup and restore" title="Backup and restore"></button>
           <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme" title="Theme" aria-haspopup="menu"></button>
           <button class="icon-btn hidden" id="installBtn" type="button" aria-label="Install app" title="Install app"></button>
@@ -97,6 +99,7 @@
   <dialog id="dlgPalette" class="dlg palette" aria-label="Search and commands"></dialog>
   <dialog id="dlgShare" class="dlg share" aria-label="Share a link"></dialog>
   <dialog id="dlgBackup" class="dlg share" aria-label="Backup and restore"></dialog>
+  <dialog id="dlgGuest" class="dlg share" aria-label="Guest access"></dialog>
   <dialog id="dlgLight" class="dlg light" aria-label="Image preview"></dialog>
 
   <div id="menuHost"></div>
@@ -104,6 +107,7 @@
   <div id="veil" class="veil hidden"><div><b>Drop to save</b><span>Drop on an entry to attach, or anywhere else for a new one</span></div></div>
 
   <script src="/app.js" defer></script>
+  <script src="/guest-owner.js" defer></script>
   <script src="/panel.js" defer></script>
   <script src="/plan.js" defer></script>
   <script src="/budget.js" defer></script>

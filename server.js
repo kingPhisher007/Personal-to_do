@@ -21,7 +21,7 @@ const IS_PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
 const SESSION_DAYS = 30;
 const MAX_TTL_SECONDS = 30 * 86400;
 const TRASH_DAYS = Math.max(1, Number(process.env.TRASH_DAYS || 30));
-const BACKUP_FORMAT = 6;
+const BACKUP_FORMAT = 7;
 
 for (const [k, v] of Object.entries({ DATABASE_URL, APP_USER, APP_PASSWORD, SESSION_SECRET })) {
   if (!v) {
@@ -29,6 +29,8 @@ for (const [k, v] of Object.entries({ DATABASE_URL, APP_USER, APP_PASSWORD, SESS
     process.exit(1);
   }
 }
+
+const guestAccess = require('./guest');
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
@@ -87,6 +89,7 @@ async function initDb() {
   await workspace.initSchema(pool);
   await budget.initSchema(pool);
   await report.initSchema(pool);
+  await guestAccess.initSchema(pool);
 }
 
 /* ---------- live updates (Server-Sent Events) ---------- */
@@ -177,7 +180,7 @@ const EXPIRES_SQL = (p) =>
 const taskLines = (text) => String(text || '').split('\n').map((l) => l.trim()).filter(Boolean);
 const cleanLines = (arr) => [...new Set((Array.isArray(arr) ? arr : []).filter((l) => typeof l === 'string').slice(0, 500).map((l) => l.trim().slice(0, 4000)).filter(Boolean))];
 
-const ITEM_COLS = 'id, text, done, done_lines, is_task, created_at, expires_at, ttl_seconds, pinned_at, trashed_at';
+const ITEM_COLS = 'id, text, done, done_lines, is_task, created_at, expires_at, ttl_seconds, pinned_at, trashed_at, guest_visible, guest_edited_at, guest_unseen';
 
 async function saveFiles(client, itemId, files) {
   const saved = [];
@@ -215,32 +218,46 @@ const upload = multer({
 
 app.get('/healthz', (req, res) => res.send('ok'));
 
-app.post('/api/login', (req, res) => {
-  const ip = req.ip;
-  if (throttled(ip)) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
-  const { username, password } = req.body || {};
-  const ok = safeEqual(username || '', APP_USER) && safeEqual(password || '', APP_PASSWORD);
-  if (!ok) {
-    attempts.get(ip).push(Date.now());
-    return res.status(401).json({ error: 'Wrong username or password' });
-  }
-  res.cookie('session', makeToken(), {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: IS_PROD,
-    maxAge: SESSION_DAYS * 864e5,
-    path: '/',
-  });
-  res.json({ ok: true });
+const getMeta = async (key) => {
+  const { rows } = await pool.query('SELECT value FROM app_meta WHERE key = $1', [key]);
+  return rows.length ? rows[0].value : null;
+};
+const setMeta = (key, value) =>
+  pool.query('INSERT INTO app_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [key, value]);
+
+const COOKIE = { httpOnly: true, sameSite: 'lax', secure: IS_PROD, path: '/' };
+const guest = guestAccess.create({ pool, notify, getMeta, setMeta, sign, safeEqual, getCookie, cookieOpts: COOKIE });
+
+app.post('/api/login', async (req, res, next) => {
+  try {
+    const ip = req.ip;
+    if (throttled(ip)) return res.status(429).json({ error: 'Too many attempts. Try again in 15 minutes.' });
+    const { username, password } = req.body || {};
+    if (safeEqual(username || '', APP_USER) && safeEqual(password || '', APP_PASSWORD)) {
+      res.clearCookie('guest', { path: '/' });
+      res.cookie('session', makeToken(), { ...COOKIE, maxAge: SESSION_DAYS * 864e5 });
+      return res.json({ ok: true, role: 'owner' });
+    }
+    attempts.get(ip).push(Date.now()); // counted up front so parallel guesses cannot slip past the limit
+    if (await guest.login(username, password || '', res)) {
+      attempts.get(ip).pop();
+      res.clearCookie('session', { path: '/' });
+      return res.json({ ok: true, role: 'guest' });
+    }
+    res.status(401).json({ error: 'Wrong username or password' });
+  } catch (e) { next(e); }
 });
 
 app.post('/api/logout', (req, res) => {
   res.clearCookie('session', { path: '/' });
+  res.clearCookie('guest', { path: '/' });
   res.json({ ok: true });
 });
 
-app.get('/api/me', (req, res) => {
-  res.json({ loggedIn: isAuthed(req) });
+app.get('/api/me', async (req, res, next) => {
+  try {
+    res.json({ loggedIn: isAuthed(req), guest: !isAuthed(req) && (await guest.session(req)) });
+  } catch (e) { next(e); }
 });
 
 /* ---------- public share pages (no login) ---------- */
@@ -404,7 +421,10 @@ app.use('/api', (req, res, next) => {
   next();
 });
 
+guest.mountGuest(app, { inlineOk: INLINE_OK });
+
 app.use('/api', requireAuth);
+guest.mountOwner(app);
 
 app.get('/api/events', (req, res) => {
   res.set({
@@ -525,7 +545,7 @@ app.patch('/api/items/:id', async (req, res, next) => {
 app.delete('/api/items/:id', async (req, res, next) => {
   try {
     await pool.query(
-      'UPDATE items SET trashed_at = NOW(), expires_at = NULL, ttl_seconds = NULL WHERE id = $1 AND trashed_at IS NULL',
+      'UPDATE items SET trashed_at = NOW(), expires_at = NULL, ttl_seconds = NULL, guest_visible = FALSE WHERE id = $1 AND trashed_at IS NULL',
       [Number(req.params.id)]
     );
     notify('trash');
@@ -642,13 +662,6 @@ app.delete('/api/shares/:token', async (req, res, next) => {
  * Entries carry a stable uid, so restoring the same backup twice does not duplicate anything.
  */
 
-const getMeta = async (key) => {
-  const { rows } = await pool.query('SELECT value FROM app_meta WHERE key = $1', [key]);
-  return rows.length ? rows[0].value : null;
-};
-const setMeta = (key, value) =>
-  pool.query('INSERT INTO app_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [key, value]);
-
 // planner and diary routes
 workspace.mount(app, { pool, notify, getMeta, setMeta });
 budget.mount(app, { pool, notify });
@@ -677,7 +690,7 @@ app.get('/api/backup', async (req, res, next) => {
     // one consistent snapshot, even if entries change while the file streams out
     await client.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
     const [items, files, shares] = await Promise.all([
-      client.query(`SELECT i.id, i.uid, i.text, i.done, i.done_lines, i.is_task, i.pinned_at, i.trashed_at, i.created_at, i.expires_at, i.ttl_seconds FROM items i WHERE ${ALIVE_ANY} ORDER BY i.id`),
+      client.query(`SELECT i.id, i.uid, i.text, i.done, i.done_lines, i.is_task, i.pinned_at, i.trashed_at, i.created_at, i.expires_at, i.ttl_seconds, i.guest_visible, i.guest_edited_at, i.guest_unseen FROM items i WHERE ${ALIVE_ANY} ORDER BY i.id`),
       client.query(`SELECT f.id, f.item_id, f.name, f.mime, f.created_at FROM files f JOIN items i ON i.id = f.item_id WHERE ${ALIVE_ANY} ORDER BY f.item_id, f.id`),
       client.query('SELECT token, item_id, file_id, expires_at, created_at FROM shares WHERE expires_at > NOW() ORDER BY created_at'),
     ]);
@@ -710,6 +723,7 @@ app.get('/api/backup', async (req, res, next) => {
       await put({
         type: 'item', uid: it.uid, text: it.text, done: it.done, done_lines: it.done_lines, is_task: it.is_task, pinned_at: it.pinned_at,
         trashed_at: it.trashed_at, created_at: it.created_at, expires_at: it.expires_at, ttl_seconds: it.ttl_seconds,
+        guest_visible: it.guest_visible, guest_edited_at: it.guest_edited_at, guest_unseen: it.guest_unseen,
       });
       nItems++;
       for (const f of filesByItem.get(it.id) || []) {
@@ -724,6 +738,7 @@ app.get('/api/backup', async (req, res, next) => {
       await put({ type: 'share', token: s.token, item_uid: uidOf.get(s.item_id), file_fid: s.file_id, expires_at: s.expires_at, created_at: s.created_at });
       nShares++;
     }
+    for await (const line of guestAccess.exportLines(client)) await put(line);
     for await (const line of workspace.exportLines(client)) await put(line);
     for await (const line of budget.exportLines(client)) await put(line);
     for await (const line of report.exportLines(client)) await put(line);
@@ -822,7 +837,12 @@ app.post('/api/backup/import', async (req, res, next) => {
            ON CONFLICT (uid) DO NOTHING RETURNING id`,
           [o.uid, body, o.done === true, o.is_task === true, asDate(o.pinned_at), trashed, asDate(o.created_at), trashed ? null : expires, ttl, JSON.stringify(ticked)]
         );
-        if (rows.length) { itemIds.set(o.uid, rows[0].id); added.items++; } else skipped.items++;
+        if (rows.length) {
+          itemIds.set(o.uid, rows[0].id);
+          added.items++;
+          await client.query('UPDATE items SET guest_visible = $2, guest_edited_at = $3, guest_unseen = $4 WHERE id = $1',
+            [rows[0].id, o.guest_visible === true && !trashed, asDate(o.guest_edited_at), o.guest_unseen === true]);
+        } else skipped.items++;
       } else if (o.type === 'file') {
         const itemId = itemIds.get(o.item_uid);
         if (!itemId || typeof o.data !== 'string') continue;
@@ -844,6 +864,8 @@ app.post('/api/backup/import', async (req, res, next) => {
           [o.token, itemId, fileId, expires, asDate(o.created_at)]
         );
         added.shares += r.rowCount;
+      } else if (o.type === 'history') {
+        await guestAccess.importLine(client, o, itemIds);
       } else if (o.type === 'end') {
         ended = true;
       } else {
