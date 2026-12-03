@@ -318,7 +318,7 @@
     pendingTypes = new Set();
     try {
       // planner and diary changes do not touch the clipboard entries, so skip that request for them
-      const onlyWorkspace = types.size > 0 && [...types].every((t) => t === 'plan' || t === 'diary' || t === 'budget');
+      const onlyWorkspace = types.size > 0 && [...types].every((t) => t === 'plan' || t === 'diary' || t === 'budget' || t === 'notes');
       if (!onlyWorkspace) {
         const d = await api('/api/items');
         S.offset = Date.parse(d.now) - Date.now();
@@ -1427,12 +1427,13 @@
             info.trashed ? `${plural(info.trashed, 'entry', 'entries')} in the trash.` : null,
             info.goals ? `${plural(info.goals, 'goal')} with ${plural(info.plan_tasks, 'planned day')}.` : null,
             info.diary ? `${plural(info.diary, 'logbook entry', 'logbook entries')}.` : null,
+            info.notes ? `${plural(info.notes, 'note')}.` : null,
             info.budgets ? `${plural(info.budgets, 'budget')} with ${plural(info.budget_spend, 'spending record')}.` : null].filter(Boolean).join(' ')));
     }
 
     body.append(h('div', { class: 'b-sec' },
       h('h3', {}, 'Download a backup'),
-      h('p', {}, 'One file with every entry, file, pin, trashed entry and share link, plus your goals, plan and logbook. Keep it somewhere safe.'),
+      h('p', {}, 'One file with every entry, file, pin, trashed entry and share link, plus your notes, goals, plan and logbook. Keep it somewhere safe.'),
       h('button', { type: 'button', class: 'btn primary', onclick: downloadBackup }, icon('download', 'sm'), 'Download backup')));
 
     const f = st.file;
@@ -1454,15 +1455,16 @@
     if (!r.ok) return r.error;
     const a = r.added || {};
     const s = r.skipped || {};
-    const wsAdded = (a.goals || 0) + (a.tasks || 0) + (a.diary || 0) + (a.weeks || 0) + (a.budgets || 0) + (a.spends || 0) + (a.incomes || 0);
+    const wsAdded = (a.goals || 0) + (a.tasks || 0) + (a.diary || 0) + (a.weeks || 0) + (a.budgets || 0) + (a.spends || 0) + (a.incomes || 0) + (a.notes || 0);
     if (!a.items && !wsAdded) {
-      const here = (s.items || 0) + (s.goals || 0) + (s.tasks || 0) + (s.diary || 0) + (s.budgets || 0) + (s.spends || 0) + (s.incomes || 0);
+      const here = (s.items || 0) + (s.goals || 0) + (s.tasks || 0) + (s.diary || 0) + (s.budgets || 0) + (s.spends || 0) + (s.incomes || 0) + (s.notes || 0);
       return here ? 'Nothing new to restore. Everything in this backup is already here.' : 'This backup has nothing to restore.';
     }
     const parts = [];
     if (a.items || a.files) parts.push(`Restored ${plural(a.items, 'entry', 'entries')} and ${plural(a.files, 'file')}.`);
     if (a.goals || a.tasks) parts.push(`Restored ${plural(a.goals || 0, 'goal')} and ${plural(a.tasks || 0, 'planned day')}.`);
     if (a.diary) parts.push(`Restored ${plural(a.diary, 'logbook entry', 'logbook entries')}.`);
+    if (a.notes) parts.push(`Restored ${plural(a.notes, 'note')}.`);
     if (a.incomes) parts.push(`Restored ${plural(a.incomes, 'money-in record')}.`);
     if (a.budgets || a.spends) parts.push(`Restored ${plural(a.budgets || 0, 'budget')} and ${plural(a.spends || 0, 'spending record')}.`);
     if (s.items) parts.push(`${s.items} ${s.items === 1 ? 'was' : 'were'} already here.`);

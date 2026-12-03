@@ -1,7 +1,7 @@
 /* Service worker: keeps the app shell available offline and handles the Android share sheet. */
-const CACHE = 'clipboard-shell-v14';
+const CACHE = 'clipboard-shell-v15';
 const SHELL = [
-  '/', '/tokens.css', '/styles.css', '/workspace.css', '/paper.css', '/theme.js', '/app.js', '/panel.js', '/plan.js', '/budget.js', '/report.js', '/diary.js', '/guest.css', '/guest-owner.js', '/guest.html', '/guest-view.js', '/manifest.webmanifest',
+  '/', '/tokens.css', '/styles.css', '/workspace.css', '/paper.css', '/theme.js', '/app.js', '/panel.js', '/plan.js', '/budget.js', '/report.js', '/diary.js', '/guest.css', '/notes.js', '/notes.css', '/guest-owner.js', '/guest.html', '/guest-view.js', '/manifest.webmanifest',
   '/icons/icon.svg', '/wallpaper.jpg',
 ];
 

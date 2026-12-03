@@ -33,7 +33,7 @@
   CB.emit = (e, a) => { for (const f of L[e] || []) { try { f(a); } catch (err) { console.error(err); } } };
 
   /* ================= sections ================= */
-  const SECTIONS = [['clip', 'Clipboard', 'inbox'], ['plan', 'Plan', 'target'], ['budget', 'Budget', 'wallet'], ['report', 'Report', 'chart'], ['diary', 'Logbook', 'book']];
+  const SECTIONS = [['clip', 'Clipboard', 'inbox'], ['notes', 'Notes', 'file'], ['plan', 'Plan', 'target'], ['budget', 'Budget', 'wallet'], ['report', 'Report', 'chart'], ['diary', 'Logbook', 'book']];
   CB.section = store.get('section', 'clip');
   if (!SECTIONS.some(([id]) => id === CB.section)) CB.section = 'clip';
   CB.focusDay = D.today();
@@ -43,6 +43,7 @@
     CB.section = id;
     store.set('section', id);
     $('#main').classList.toggle('hidden', id !== 'clip');
+    $('#notesMain').classList.toggle('hidden', id !== 'notes');
     $('#planMain').classList.toggle('hidden', id !== 'plan');
     $('#budgetMain').classList.toggle('hidden', id !== 'budget');
     $('#reportMain').classList.toggle('hidden', id !== 'report');

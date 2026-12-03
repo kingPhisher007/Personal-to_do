@@ -6,6 +6,7 @@ One Node service serves both the app and the API, so you only deploy one thing t
 
 ## Features
 
+- **Notes.** (v1.9) A Notes tab for as many notes as you like, separate from the logbook: title and body, saved as you type, search, and delete with Undo. If two devices change the same note you are asked what to keep. Guests cannot see notes. Notes are in backups (format 8).
 - **Guest access.** (v1.8) The people icon in the top bar sets a password for a second login, username `guest`, for machines you do not trust. A guest sees only entries you switched on with the eye button, can edit their text, tick boxes and download their files, and nothing else. Every guest change is recorded: the entry is marked *Edited by guest*, and its history shows what changed and has a **Revert** button. Changing the password or switching guest access off signs the guest out. Guest sessions end after 12 hours or when the browser closes. Trashing an entry stops sharing it. History and sharing choices are in backups (format 7); the guest password is not, so set it again after moving to a new database.
 - **Live sync.** Every open tab and device updates instantly (Server-Sent Events). No refresh.
 - **Auto-delete.** Choose Keep, 5 min, 1 hour or 1 day when you save, or change it later from the clock button. A "fuse" bar on each entry burns down until it deletes itself.

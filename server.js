@@ -21,7 +21,7 @@ const IS_PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
 const SESSION_DAYS = 30;
 const MAX_TTL_SECONDS = 30 * 86400;
 const TRASH_DAYS = Math.max(1, Number(process.env.TRASH_DAYS || 30));
-const BACKUP_FORMAT = 7;
+const BACKUP_FORMAT = 8;
 
 for (const [k, v] of Object.entries({ DATABASE_URL, APP_USER, APP_PASSWORD, SESSION_SECRET })) {
   if (!v) {
@@ -31,6 +31,7 @@ for (const [k, v] of Object.entries({ DATABASE_URL, APP_USER, APP_PASSWORD, SESS
 }
 
 const guestAccess = require('./guest');
+const notes = require('./notes');
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
@@ -90,6 +91,7 @@ async function initDb() {
   await budget.initSchema(pool);
   await report.initSchema(pool);
   await guestAccess.initSchema(pool);
+  await notes.initSchema(pool);
 }
 
 /* ---------- live updates (Server-Sent Events) ---------- */
@@ -666,6 +668,7 @@ app.delete('/api/shares/:token', async (req, res, next) => {
 workspace.mount(app, { pool, notify, getMeta, setMeta });
 budget.mount(app, { pool, notify });
 report.mount(app, { pool });
+notes.mount(app, { pool, notify });
 
 app.get('/api/backup/info', async (req, res, next) => {
   try {
@@ -678,7 +681,7 @@ app.get('/api/backup/info', async (req, res, next) => {
     ]);
     const ws = await workspace.exportCounts(pool);
     const bg = await budget.exportCounts(pool);
-    res.json({ ...it.rows[0], ...fl.rows[0], ...sh.rows[0], plan_tasks: ws.tasks, goals: ws.goals, habits: ws.habits, diary: ws.diary, budgets: bg.budgets, budget_spend: bg.budget_spend, db_created_at: created, last_backup_at: last, now: new Date().toISOString() });
+    res.json({ ...it.rows[0], ...fl.rows[0], ...sh.rows[0], plan_tasks: ws.tasks, goals: ws.goals, habits: ws.habits, diary: ws.diary, budgets: bg.budgets, budget_spend: bg.budget_spend, notes: await notes.exportCount(pool), db_created_at: created, last_backup_at: last, now: new Date().toISOString() });
   } catch (e) { next(e); }
 });
 
@@ -711,7 +714,7 @@ app.get('/api/backup', async (req, res, next) => {
       if (!gz.write(JSON.stringify(obj) + '\n')) await new Promise((r) => { gz.once('drain', r); gz.once('close', r); });
     };
 
-    await put({ type: 'meta', app: 'clipboard-todo', format: BACKUP_FORMAT, exported_at: new Date().toISOString(), counts: { items: items.rows.length, files: files.rows.length, shares: shares.rows.length, ...(await workspace.exportCounts(client)), ...(await budget.exportCounts(client)) } });
+    await put({ type: 'meta', app: 'clipboard-todo', format: BACKUP_FORMAT, exported_at: new Date().toISOString(), counts: { items: items.rows.length, files: files.rows.length, shares: shares.rows.length, ...(await workspace.exportCounts(client)), ...(await budget.exportCounts(client)), notes: await notes.exportCount(client) } });
 
     const filesByItem = new Map();
     for (const f of files.rows) {
@@ -739,6 +742,7 @@ app.get('/api/backup', async (req, res, next) => {
       nShares++;
     }
     for await (const line of guestAccess.exportLines(client)) await put(line);
+    for await (const line of notes.exportLines(client)) await put(line);
     for await (const line of workspace.exportLines(client)) await put(line);
     for await (const line of budget.exportLines(client)) await put(line);
     for await (const line of report.exportLines(client)) await put(line);
@@ -864,6 +868,8 @@ app.post('/api/backup/import', async (req, res, next) => {
           [o.token, itemId, fileId, expires, asDate(o.created_at)]
         );
         added.shares += r.rowCount;
+      } else if (o.type === 'note') {
+        await notes.importLine(client, o, added);
       } else if (o.type === 'history') {
         await guestAccess.importLine(client, o, itemIds);
       } else if (o.type === 'end') {
