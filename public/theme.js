@@ -25,6 +25,8 @@
   if (!read('v21')) { if (style === 'glass') { wall = 'on'; write('wall', wall); } write('v21', '1'); }
   // v2.2: new picture, shown on both iOS looks (can be switched off again)
   if (!read('v22')) { if (style === 'glass' || style === 'ios') { wall = 'on'; write('wall', wall); } write('v22', '1'); }
+  // v2.3: the photo is gone, a graffiti wall takes its place on both iOS looks (can be switched off again)
+  if (!read('v23')) { if (style === 'glass' || style === 'ios') { wall = 'on'; write('wall', wall); } write('v23', '1'); }
   if (!BAR[style]) style = 'glass';
 
   var T = (window.Theme = {

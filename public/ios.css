@@ -37,7 +37,6 @@ html[data-style='paper'][data-ui='glass'][data-wall='off'] body::before, html[da
 html[data-style='paper'][data-ui='glass'][data-theme='dark'][data-wall='off'] body::before { filter: brightness(.55) saturate(1.15); }
 html[data-style='paper'][data-ui='glass'][data-wall='off'], html[data-style='paper'][data-ui='glass'][data-wall='off'] body { background: transparent; }
 html[data-style='paper'][data-ui='glass'][data-wall='off'] { background-color: var(--bg); }
-html[data-style='paper'][data-ui='glass'][data-wall='on'], html[data-style='paper'][data-ui='glass'][data-wall='on'] body { background: var(--bg) url('/wallpaper.jpg') center / cover fixed; }
 
 /* surfaces */
 html[data-style='paper'][data-ui] :is(.composer, .entry, .login-card, .viewbar, .ws-card, .side-card, .nt-side, .nt-editor, .g-card, .g-top) { border: 1px solid var(--line) !important; border-radius: var(--r); box-shadow: var(--card-shadow); background: var(--surface) !important; }
@@ -189,5 +188,18 @@ html[data-style='paper'][data-ui='glass'][data-theme='light'] { --surface: rgba(
   html[data-style='paper'][data-ui='glass'] #nav.tabs button { padding: 11px; }
   html[data-style='paper'][data-ui='glass'] :is(#feed, #shelf) { grid-template-columns: repeat(auto-fill, minmax(310px, 1fr)); }
 }
-/* v2.2: the picture is shown whole, centred on its own dark colour */
-html[data-style='paper'][data-ui][data-wall='on'], html[data-style='paper'][data-ui][data-wall='on'] body { background: #191919 url('/wallpaper.jpg?v=2') center / contain no-repeat fixed; }
+/* v2.3: graffiti wall (drawn by html::before in tokens.css). Nothing blurs or washes it out;
+   cards are a bit more solid so their text stays readable. */
+html[data-style='paper'][data-ui][data-wall='on'] { background: var(--bg); }
+html[data-style='paper'][data-ui][data-wall='on'] body { background: transparent; }
+html[data-style='paper'][data-ui='glass'][data-wall='on'] { --blur: none; --pane: transparent; }
+html[data-style='paper'][data-ui='glass'][data-theme='dark'][data-wall='on'] { --surface: rgba(8, 9, 12, .74); --raised: rgba(14, 15, 20, .96); --inset: rgba(0, 0, 0, .45); }
+html[data-ui='glass'][data-wall='on'] body { text-shadow: 0 1px 1px var(--halo); }
+html[data-style='paper'][data-ui='glass'][data-wall='on'] :is(.composer, .side-open .side, dialog.dlg, .menu) { -webkit-backdrop-filter: none; backdrop-filter: none; }
+html[data-style='paper'][data-ui='glass'][data-wall='on'] :is(.composer, .entry, .ws-card, .side-card, .nt-side, .nt-editor, .top-in, .dock) { background-image: none !important; }
+@media (min-width: 1100px) {
+  html[data-style='paper'][data-ui='glass'][data-wall='on'] .body::before { background: none; box-shadow: 0 0 0 1px rgba(255, 255, 255, .22); }
+}
+html[data-style='paper'][data-ui='glass'][data-theme='dark'][data-wall='on'] { --surface: rgba(8, 9, 12, .86); }
+html[data-style='paper'][data-ui][data-theme='dark'][data-wall='on'] #nav.tabs button { background: linear-gradient(160deg, rgba(var(--tint), .34), rgba(var(--tint), .12)), rgba(8, 9, 12, .86) !important; }
+html[data-style='paper'][data-ui][data-theme='light'][data-wall='on'] #nav.tabs button { background: linear-gradient(160deg, rgba(var(--tint), .34), rgba(var(--tint), .12)), rgba(255, 255, 255, .9) !important; }

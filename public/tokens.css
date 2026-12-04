@@ -152,12 +152,15 @@ select {
   outline-offset: 2px;
 }
 
-/* Background picture: one fixed layer behind everything, with a wash on top so text stays easy to read.
-   Switch it off from the palette button (Background picture) or Ctrl+K. */
+/* Graffiti wall: one fixed layer behind everything, shown sharp. A tall version is used on upright screens.
+   Switch it off from the palette button or Ctrl+K. */
+:root { --graffiti: url('/graffiti-wide-dark.jpg'); }
+:root[data-theme='light'] { --graffiti: url('/graffiti-wide-light.jpg'); }
+@media (orientation: portrait) {
+  :root { --graffiti: url('/graffiti-tall-dark.jpg'); }
+  :root[data-theme='light'] { --graffiti: url('/graffiti-tall-light.jpg'); }
+}
 html[data-wall='on']::before {
   content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
-  background: linear-gradient(rgba(18, 12, 8, 0.80), rgba(18, 12, 8, 0.80)), url('/wallpaper.jpg?v=2') center / cover no-repeat;
-}
-html[data-wall='on'][data-theme='light']::before {
-  background: linear-gradient(rgba(247, 240, 226, 0.84), rgba(247, 240, 226, 0.84)), url('/wallpaper.jpg?v=2') center / cover no-repeat;
+  background: var(--graffiti) center / cover no-repeat;
 }

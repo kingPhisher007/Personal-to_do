@@ -1,8 +1,8 @@
 /* Service worker: keeps the app shell available offline and handles the Android share sheet. */
-const CACHE = 'clipboard-shell-v18';
+const CACHE = 'clipboard-shell-v19';
 const SHELL = [
   '/', '/tokens.css', '/styles.css', '/workspace.css', '/paper.css', '/theme.js', '/app.js', '/panel.js', '/plan.js', '/budget.js', '/report.js', '/diary.js', '/guest.css', '/notes.js', '/notes.css', '/ios.css', '/dock.js', '/guest-owner.js', '/guest.html', '/guest-view.js', '/manifest.webmanifest',
-  '/icons/icon.svg?v=2', '/wallpaper.jpg?v=2',
+  '/icons/icon.svg?v=2', '/graffiti-wide-dark.jpg', '/graffiti-wide-light.jpg', '/graffiti-tall-dark.jpg', '/graffiti-tall-light.jpg',
 ];
 
 self.addEventListener('install', (e) => {
