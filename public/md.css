@@ -1,0 +1,56 @@
+/* Formatted Markdown (notes "Read" view) and the upload dialog */
+.md { line-height: 1.65; overflow-wrap: anywhere; }
+.md > :first-child { margin-top: 0; }
+.md > :last-child { margin-bottom: 0; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { font-family: var(--serif); line-height: 1.3; margin: 1.1em 0 .4em; }
+.md h1 { font-size: 1.55em; } .md h2 { font-size: 1.3em; border-bottom: 1px solid var(--line); padding-bottom: .2em; } .md h3 { font-size: 1.12em; } .md h4, .md h5, .md h6 { font-size: 1em; }
+.md p, .md ul, .md ol, .md pre, .md blockquote, .md .md-table { margin: .6em 0; }
+.md ul, .md ol { padding-left: 1.4em; }
+.md li ul, .md li ol { margin: .2em 0; }
+.md li.md-task { list-style: none; margin-left: -1.3em; }
+.md-box { display: inline-grid; place-items: center; width: 1.05em; height: 1.05em; margin-right: .5em; vertical-align: -.15em; border: 1.5px solid var(--muted); border-radius: 4px; font-size: .85em; }
+.md-box.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.md code { font-family: var(--mono, monospace); font-size: .9em; background: var(--accent-wash); border-radius: 4px; padding: .08em .3em; }
+.md pre { background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; overflow-x: auto; }
+.md pre code { background: none; padding: 0; }
+.md blockquote { border-left: 3px solid var(--accent); padding-left: 12px; color: var(--muted); }
+.md a { color: inherit; text-decoration: underline; }
+.md hr { border: 0; border-top: 1px solid var(--line); }
+.md-table { overflow-x: auto; }
+.md table { border-collapse: collapse; width: 100%; }
+.md th, .md td { border: 1px solid var(--line); padding: 6px 10px; text-align: left; }
+.md th { background: var(--accent-wash); }
+#ntRead { min-height: 55vh; max-height: 75vh; overflow: auto; padding: 14px 16px; background: var(--raised); border: 1px solid var(--line); border-radius: 10px; }
+
+dialog.dlg.imp { width: min(680px, calc(100vw - 20px)); max-height: calc(100dvh - 24px); padding: 0; color: var(--text); }
+dialog.dlg.imp[open] { display: flex; flex-direction: column; }
+.imp-body { padding: 20px; overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+.imp-body h2 { margin: 0; font-size: 21px; }
+.imp-body p { margin: 0; }
+.imp-drop { display: grid; gap: 6px; justify-items: center; text-align: center; padding: 20px 14px; border: 1.5px dashed var(--muted); border-radius: 12px; cursor: pointer; }
+.imp-drop.over, .imp-drop:hover, .imp-drop:focus-visible { border-color: var(--accent); background: var(--accent-wash); }
+.imp-drop small { color: var(--muted); }
+.imp-body textarea, .imp-body select { width: 100%; box-sizing: border-box; font: inherit; font-size: 16px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; }
+.imp-body textarea { min-height: 110px; font-family: var(--mono, monospace); font-size: 14px; }
+.imp-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.imp-row > label { display: flex; gap: 8px; align-items: center; flex: 1 1 220px; min-width: 0; }
+.imp-row > label select { flex: 1; min-width: 0; }
+.imp-row .spacer { flex: 1; }
+.imp-block { border: 1px solid var(--line); border-radius: 12px; padding: 12px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; background: var(--surface); }
+.imp-block.off { opacity: .55; }
+.imp-head { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.imp-head input { width: 18px; height: 18px; margin: 3px 0 0; flex: none; accent-color: var(--accent); }
+.imp-head div { min-width: 0; overflow-wrap: anywhere; }
+.imp-head b { display: block; }
+.imp-head small, .imp-meta, .imp-grp { color: var(--muted); }
+.imp-tag { display: inline-block; font-size: 12px; padding: 1px 8px; border-radius: 99px; background: var(--accent-wash); border: 1px solid var(--accent); margin-right: 8px; }
+.imp-rows { max-height: 240px; overflow-y: auto; font-size: 14px; border-top: 1px solid var(--line); }
+.imp-grp { font-size: 12px; text-transform: uppercase; letter-spacing: .06em; padding: 8px 0 2px; }
+.imp-line { display: flex; gap: 12px; justify-content: space-between; padding: 3px 0; }
+.imp-line span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.imp-line.done span:first-child { text-decoration: line-through; }
+.imp-meta { text-align: right; flex: none; max-width: 55%; }
+.imp-rows.md { padding-top: 8px; }
+.imp-warn { margin: 0; padding: 8px 10px 8px 28px; border: 1px solid var(--warn); border-radius: 10px; font-size: 13.5px; }
+.imp-err { color: var(--danger); }
+.imp-foot { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 12px 20px; border-top: 1px solid var(--line); }

@@ -1058,4 +1058,4 @@ async function importLine(client, o, ctx) {
   }
 }
 
-module.exports = { initSchema, mount, exportLines, exportCounts, importLine };
+module.exports = { initSchema, mount, exportLines, exportCounts, importLine, reflow, ensureHabits, getDayMins, cleanTags };

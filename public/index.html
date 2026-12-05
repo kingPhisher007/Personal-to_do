@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/paper.css">
   <link rel="stylesheet" href="/guest.css">
   <link rel="stylesheet" href="/notes.css">
+  <link rel="stylesheet" href="/md.css">
   <link rel="stylesheet" href="/ios.css">
 </head>
 <body>
@@ -51,6 +52,7 @@
         </button>
         <div class="top-actions">
           <div class="live" id="live" role="status" title="Live sync"><i></i><span>Connecting</span></div>
+          <button class="icon-btn" id="importBtn" type="button" aria-label="Upload a file" title="Upload a file"></button>
           <button class="icon-btn" id="guestBtn" type="button" aria-label="Guest access" title="Guest access"></button>
           <button class="icon-btn" id="backupBtn" type="button" aria-label="Backup and restore" title="Backup and restore"></button>
           <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme" title="Theme" aria-haspopup="menu"></button>
@@ -103,6 +105,7 @@
   <dialog id="dlgShare" class="dlg share" aria-label="Share a link"></dialog>
   <dialog id="dlgBackup" class="dlg share" aria-label="Backup and restore"></dialog>
   <dialog id="dlgGuest" class="dlg share" aria-label="Guest access"></dialog>
+  <dialog id="dlgImport" class="dlg imp" aria-label="Upload a file"></dialog>
   <dialog id="dlgLight" class="dlg light" aria-label="Image preview"></dialog>
 
   <div id="menuHost"></div>
@@ -117,6 +120,8 @@
   <script src="/report.js" defer></script>
   <script src="/diary.js" defer></script>
   <script src="/notes.js" defer></script>
+  <script src="/md.js" defer></script>
+  <script src="/import.js" defer></script>
   <script src="/dock.js" defer></script>
 </body>
 </html>

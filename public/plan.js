@@ -821,6 +821,7 @@
     const out = [];
     const today = D.today();
     out.push(h('div', { class: 'nav-row' }, h('div', { class: 'nav-label' }, h('h2', {}, 'Habits'), h('span', {}, 'Things you want to repeat, like exercise or reading')), h('span', { class: 'spacer' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => CB.openImport('habits') }, icon('upload', 'sm'), 'Upload'),
       h('button', { type: 'button', class: 'btn primary', onclick: () => addDialog({ day: today, repeat: 'every' }) }, icon('plus', 'sm'), 'New habit')));
     out.push(tip('habits', 'A habit appears on every day you choose. Tick it when done and watch the run of days grow. Missing a day is fine: it never piles up as work you owe.'));
     if (!P.habits.length) {
@@ -1358,6 +1359,7 @@
     const active = P.activeGoals();
     const archived = P.goals.filter((g) => g.archived);
     out.push(h('div', { class: 'nav-row' }, h('div', { class: 'nav-label' }, h('h2', {}, 'Goals'), h('span', {}, 'A bigger plan, split into parts that each take some time')), h('span', { class: 'spacer' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => CB.openImport('goal') }, icon('upload', 'sm'), 'Upload'),
       h('button', { type: 'button', class: 'btn primary', onclick: () => newGoal() }, icon('plus', 'sm'), 'New goal')));
     out.push(tip('goals', 'A goal can be learning (“Learn DevOps”), training (“Get stronger”) or a project. List its parts with how long each takes, such as ', h('b', {}, '3h'), ', ', h('b', {}, '90m'), ' or ', h('b', {}, '2 days'), '. Choose which days it may use and it lays itself out.'));
     if (!active.length) {

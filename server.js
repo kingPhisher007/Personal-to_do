@@ -32,6 +32,7 @@ for (const [k, v] of Object.entries({ DATABASE_URL, APP_USER, APP_PASSWORD, SESS
 
 const guestAccess = require('./guest');
 const notes = require('./notes');
+const mdImport = require('./md-import');
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
@@ -207,6 +208,7 @@ app.use(compression({
   filter: (req, res) => (req.path === '/api/events' || req.path === '/api/backup' ? false : compression.filter(req, res)),
 }));
 app.disable('x-powered-by');
+app.use('/api/md', express.json({ limit: '3mb' })); // uploaded Markdown files
 app.use(express.json({ limit: '1mb' }));
 app.use((req, res, next) => {
   res.set('X-Content-Type-Options', 'nosniff');
@@ -669,6 +671,7 @@ workspace.mount(app, { pool, notify, getMeta, setMeta });
 budget.mount(app, { pool, notify });
 report.mount(app, { pool });
 notes.mount(app, { pool, notify });
+mdImport.mount(app, { pool, notify });
 
 app.get('/api/backup/info', async (req, res, next) => {
   try {

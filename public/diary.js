@@ -176,6 +176,7 @@
       h('button', { type: 'button', class: 'icon-btn', 'aria-label': 'Next year', disabled: Dy.year >= thisYear ? '' : null, onclick: () => gotoYear(Dy.year + 1) }, icon('right')),
       Dy.year !== thisYear ? h('button', { type: 'button', class: 'btn sm', onclick: () => gotoYear(thisYear) }, 'This year') : null,
       h('span', { class: 'spacer' }),
+      h('button', { type: 'button', class: 'btn sm', onclick: () => CB.openImport('logbook') }, icon('upload', 'sm'), 'Upload'),
       h('span', { class: 'stat-chip' }, icon('book', 'sm'), `${plural(st.n, 'day')} written`),
       h('span', { class: 'stat-chip' }, icon('flame', 'sm'), `${st.streak} in a row`),
       st.avg ? h('span', { class: 'stat-chip', title: 'Average mood this year' }, h('i', { class: `mood-dot m${Math.round(st.avg)}` }), MOODS[Math.round(st.avg) - 1]) : null));

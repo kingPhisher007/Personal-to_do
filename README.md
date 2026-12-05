@@ -6,6 +6,7 @@ One Node service serves both the app and the API, so you only deploy one thing t
 
 ## Features
 
+- **Upload a file.** (v2.4) The upload button in the top bar (also on Goals, Habits, Budget, Logbook and Notes, and in Ctrl K) reads a Markdown or text file and turns it into goals, budgets, tasks, habits, a week plan, logbook days, notes or checklists. You see a preview first, and nothing is saved until you confirm. See "v2.4: upload a file" below. Notes also have a **Read** button that shows them formatted.
 - **iOS looks.** (v2.0) *iOS Glass* (clear frosted panels, colour field, spring motion; picked automatically on a computer) and *iOS Light* (solid cards, no blur or animation; picked on phones). Both use a dock along the bottom, category tiles, entry cards in columns, and pop-ups for Today (calendar, tasks, goals) and New. Wood and Paper are still in the palette menu. (v2.3) "Graffiti wall" puts a sharp spray-painted brick wall behind the app, with wide and tall versions and a light one for daytime on the phone look.
 - **Notes.** (v1.9) A Notes tab for as many notes as you like, separate from the logbook: title and body, saved as you type, search, and delete with Undo. If two devices change the same note you are asked what to keep. Guests cannot see notes. Notes are in backups (format 8).
 - **Guest access.** (v1.8) The people icon in the top bar sets a password for a second login, username `guest`, for machines you do not trust. A guest sees only entries you switched on with the eye button, can edit their text, tick boxes and download their files, and nothing else. Every guest change is recorded: the entry is marked *Edited by guest*, and its history shows what changed and has a **Revert** button. Changing the password or switching guest access off signs the guest out. Guest sessions end after 12 hours or when the browser closes. Trashing an entry stops sharing it. History and sharing choices are in backups (format 7); the guest password is not, so set it again after moving to a new database.
@@ -133,3 +134,24 @@ Files live in the backup too, so it can be large. Share links keep working as lo
 - Once a task has been moved 5 times it stays on its day. The Move options and drag-and-drop are no longer offered for it, and its chip reads "moved 5×, stays here". Before that the chip counts up, "moved 2× of 5".
 - It holds everywhere: the task menu, drag and drop, "Fit into free time", bulk moves such as "Carry to next week" (those tasks are skipped and the message says how many stayed), placing goal parts, and automatic rescheduling of a goal.
 - You can still rename it, change its time, add feedback, tick it done or delete it. Moves already made on existing tasks count.
+
+## v2.4: upload a file
+
+Start each thing with a heading. One file can hold several.
+
+| Heading | What you write under it |
+| --- | --- |
+| `# Goal: name` | `start:`, `per day: 2h`, `days: weekdays`; `##` headings become groups; `- part (3h)` or `(2d)` |
+| `# Budget: name` | `period:`, `start:`, `total:`, `savings:`; `## Categories` (`- Food: 600`), `## Spending`, `## Money in` (lists or tables) |
+| `# Tasks` | `## Today`, `## Saturday`, `## 2026-12-09`; `- [ ] task 30m` |
+| `# Habits` | `- Read (weekdays, 30m)` |
+| `# Week of 2026-12-07` | `Focus:`, `By Sunday I can:`, `Review:`, `Rating:`, and day headings with tasks |
+| `# Logbook` | `## date`, `mood: 4`, `tags:`, text, `### Work`, `### Wins` ... |
+| `# Note: title` | anything; kept as written |
+| `# Checklist: title` | `- [ ] item` |
+
+- A file without these headings still works: pick **Read it as** in the dialog, or let the app guess. Check the preview.
+- The dialog has downloadable templates and a **Copy AI prompt** button for turning messy notes into this layout.
+- Existing data is never replaced. Logbook days and week notes are added to; identical tasks, habits, notes, clipboard entries and spending are not added twice. A goal or budget can be added to one you already have. (Uploading the same goal or budget as *new* does make a second copy; the preview warns for goals.)
+- Only `.md` and `.txt` style text files. Word, PDF and spreadsheets are not read.
+- No new tables; backups are unchanged (format 8).
