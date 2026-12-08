@@ -1,6 +1,6 @@
 {
   "name": "clipboard-todo",
-  "version": "2.4.0",
+  "version": "2.4.1",
   "description": "Personal cloud clipboard + todo list with file attachments",
   "main": "server.js",
   "scripts": {

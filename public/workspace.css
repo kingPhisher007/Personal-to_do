@@ -607,3 +607,7 @@ body.is-dragging * { cursor: grabbing !important; }
 }
 .rp-saved li, .rp-saved .b-row { min-width: 0; max-width: 100%; flex-wrap: wrap; box-sizing: border-box; }
 .rp-saved li > *, .rp-saved .b-row > * { min-width: 0; overflow-wrap: anywhere; }
+
+/* v2.4.1: keep the "N selected" bar above the bottom dock (dock is fixed, z-index 58) */
+html[data-ui] .sel-bar { bottom: calc(112px + env(safe-area-inset-bottom)); z-index: 59; }
+@media (max-width: 720px) { html[data-ui] .sel-bar { bottom: calc(84px + env(safe-area-inset-bottom)); } }
