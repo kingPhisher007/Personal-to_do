@@ -21,7 +21,7 @@ const IS_PROD = process.env.NODE_ENV === 'production' || !!process.env.RENDER;
 const SESSION_DAYS = 30;
 const MAX_TTL_SECONDS = 30 * 86400;
 const TRASH_DAYS = Math.max(1, Number(process.env.TRASH_DAYS || 30));
-const BACKUP_FORMAT = 8;
+const BACKUP_FORMAT = 9; // v3.0: dropped tasks with reasons, and budget overspend notes
 
 for (const [k, v] of Object.entries({ DATABASE_URL, APP_USER, APP_PASSWORD, SESSION_SECRET })) {
   if (!v) {
@@ -33,6 +33,8 @@ for (const [k, v] of Object.entries({ DATABASE_URL, APP_USER, APP_PASSWORD, SESS
 const guestAccess = require('./guest');
 const notes = require('./notes');
 const mdImport = require('./md-import');
+const missed = require('./missed');
+const slackNotes = require('./slack');
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
@@ -93,6 +95,7 @@ async function initDb() {
   await report.initSchema(pool);
   await guestAccess.initSchema(pool);
   await notes.initSchema(pool);
+  await missed.initSchema(pool);
 }
 
 /* ---------- live updates (Server-Sent Events) ---------- */
@@ -230,6 +233,7 @@ const setMeta = (key, value) =>
   pool.query('INSERT INTO app_meta (key, value) VALUES ($1, $2) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value', [key, value]);
 
 const COOKIE = { httpOnly: true, sameSite: 'lax', secure: IS_PROD, path: '/' };
+const slack = slackNotes.create({ pool, getMeta, setMeta });
 const guest = guestAccess.create({ pool, notify, getMeta, setMeta, sign, safeEqual, getCookie, cookieOpts: COOKIE });
 
 app.post('/api/login', async (req, res, next) => {
@@ -272,7 +276,7 @@ function sharePageHead(title) {
 <meta name="robots" content="noindex, nofollow"><meta name="referrer" content="no-referrer">
 <title>${esc(title)}</title>
 <link rel="icon" href="/icons/icon.svg?v=2" type="image/svg+xml">
-<link rel="stylesheet" href="/tokens.css"><link rel="stylesheet" href="/share.css"></head><body>`;
+<link rel="stylesheet" href="/css/tokens.css"><link rel="stylesheet" href="/share.css"></head><body>`;
 }
 
 function sendShareHtml(res, status, html) {
@@ -286,7 +290,7 @@ function sendShareHtml(res, status, html) {
   }).send(html);
 }
 
-const BRAND = `<a class="brand" href="/"><svg viewBox="0 0 128 128" width="26" height="26" aria-hidden="true"><use href="/icons/icon.svg?v=2#m"/></svg><span>Clipboard</span></a>`;
+const BRAND = `<a class="brand" href="/"><svg viewBox="0 0 128 128" width="26" height="26" aria-hidden="true"><use href="/icons/icon.svg?v=2#m"/></svg><span>ClipMate</span></a>`;
 
 function shareGone(res) {
   sendShareHtml(res, 404, `${sharePageHead('Link unavailable')}<main class="wrap">${BRAND}
@@ -335,6 +339,7 @@ app.get('/s/:token', async (req, res, next) => {
       body += '</section>';
     }
     if (!body) body = '<p class="muted">Nothing to show.</p>';
+    slack.shareOpened(s.file_id ? (s.files[0] || {}).name : text.split('\n')[0]); // fire and forget
     sendShareHtml(res, 200, `${sharePageHead('Shared with you')}<main class="wrap">${BRAND}
 <article class="card"><h1>Shared with you</h1>${body}</article>
 <p class="expiry">This link expires <time id="exp" datetime="${new Date(s.expires_at).toISOString()}">${esc(new Date(s.expires_at).toUTCString())}</time></p>
@@ -666,8 +671,13 @@ app.delete('/api/shares/:token', async (req, res, next) => {
  * Entries carry a stable uid, so restoring the same backup twice does not duplicate anything.
  */
 
+// after spending is added, tell Slack if a budget went over (runs once the answer has gone out)
+app.post('/api/budget/spend', (req, res, next) => { res.on('finish', () => { if (res.statusCode < 300) slack.checkOverspend(); }); next(); });
+
 // planner and diary routes
 workspace.mount(app, { pool, notify, getMeta, setMeta });
+missed.mount(app, { pool, notify });
+slack.mount(app);
 budget.mount(app, { pool, notify });
 report.mount(app, { pool });
 notes.mount(app, { pool, notify });
@@ -749,6 +759,7 @@ app.get('/api/backup', async (req, res, next) => {
     for await (const line of workspace.exportLines(client)) await put(line);
     for await (const line of budget.exportLines(client)) await put(line);
     for await (const line of report.exportLines(client)) await put(line);
+    for await (const line of missed.exportLines(client)) await put(line);
     await put({ type: 'end', counts: { items: nItems, files: nFiles, shares: nShares } });
     await new Promise((resolve) => { res.once('finish', resolve); res.once('close', resolve); gz.end(); });
     if (!aborted) await setMeta('last_backup_at', new Date().toISOString());
@@ -878,7 +889,8 @@ app.post('/api/backup/import', async (req, res, next) => {
       } else if (o.type === 'end') {
         ended = true;
       } else {
-        if (!(await workspace.importLine(client, o, wsCtx)) && !(await budget.importLine(client, o, wsCtx))) await report.importLine(client, o, wsCtx); // goals, topics, plan tasks, weeks, diary, then budgets
+        // goals, topics, plan tasks, weeks, diary, then budgets, reports and missed notes
+        if (!(await workspace.importLine(client, o, wsCtx)) && !(await budget.importLine(client, o, wsCtx)) && !(await missed.importLine(client, o))) await report.importLine(client, o, wsCtx);
       }
     }
 
@@ -941,7 +953,9 @@ async function purge() {
 initDb()
   .then(() => {
     setInterval(purge, 10000);
-    app.listen(PORT, () => console.log(`Clipboard running on :${PORT}`));
+    setInterval(slack.tick, 5 * 60000);
+    setTimeout(slack.tick, 15000); // the free plan may have been asleep through the morning hour
+    app.listen(PORT, () => console.log(`ClipMate running on :${PORT}${slack.enabled ? ' (Slack on)' : ''}`));
   })
   .catch((e) => {
     console.error('Database init failed:', e);

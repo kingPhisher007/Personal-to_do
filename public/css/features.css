@@ -1,0 +1,73 @@
+/* Missed items and Slack settings (v3.0). */
+@layer features {
+  /* the bar above every screen while something missed waits */
+  .miss-bar {
+    display: flex; align-items: center; gap: 10px;
+    max-width: 1200px; margin: 12px auto 0; padding: 10px 12px 10px 14px;
+    background: var(--warn-wash); color: var(--text);
+    border: 1px solid color-mix(in srgb, var(--warn) 45%, var(--line)); border-radius: var(--r);
+  }
+  .miss-bar > .ic { color: var(--warn); flex: none; }
+  .miss-bar > span { flex: 1; min-width: 0; font-size: 14px; }
+  .miss-bar .btn { flex: none; }
+  .miss-bar.hidden { display: none; }
+
+  /* the Missed screen */
+  .ms-head { margin: 18px 0 14px; }
+  .ms-head h2 { display: flex; align-items: center; gap: 10px; margin: 0 0 4px; font-size: 24px; letter-spacing: -.01em; }
+  .ms-head h2 .ic { color: var(--warn); }
+  .ms-head p { margin: 0; }
+  .ms-card { margin-bottom: 14px; }
+  .ms-card .card-head h3 { display: flex; align-items: center; gap: 8px; }
+  .ms-list { list-style: none; margin: 8px 0 0; padding: 0; }
+  .ms-row { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--line-soft); }
+  .ms-row:first-child { border-top: 0; }
+  .ms-row.busy { opacity: .55; }
+  .ms-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
+  .ms-text b { font-weight: 600; overflow-wrap: anywhere; }
+  .ms-text small { color: var(--muted); font-size: 12.5px; }
+  .ms-text small.warn { color: var(--warn); }
+  .ms-acts { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; flex: none; }
+  .ms-acts .btn[disabled] { opacity: .45; cursor: not-allowed; }
+  .btn.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); }
+  .btn.danger:hover { background: var(--danger-wash); }
+  .ws-dlg .btn.danger[type='submit'] { background: var(--danger); border-color: var(--danger); color: #fff; }
+  .ms-log .ms-text small { font-style: normal; }
+  .ms-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: -2px 0 6px; }
+  .ms-chips .chip-btn { font-size: 13px; }
+  .ms-empty { padding: 40px 10px; }
+  .ms-empty .ic { width: 36px; height: 36px; color: var(--ok); }
+  @media (max-width: 640px) {
+    .ms-row { flex-direction: column; align-items: stretch; gap: 8px; }
+    .ms-acts { justify-content: flex-start; }
+    .miss-bar { margin: 8px 8px 0; flex-wrap: wrap; }
+  }
+
+  /* dock badge for Missed */
+  .dock i { position: relative; }
+  .dock .badge {
+    position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px;
+    display: grid; place-items: center; border-radius: 9px;
+    background: var(--warn); color: #fff; font: 700 10.5px/1 var(--font);
+    box-shadow: 0 0 0 2px var(--surface);
+  }
+
+  /* Slack settings */
+  .sl-dlg { width: min(560px, calc(100vw - 24px)); }
+  .sl-dlg h2 { display: flex; align-items: center; gap: 8px; }
+  .sl-status { border-radius: var(--r-sm); padding: 10px 12px; margin: 0 0 12px; font-size: 14px; }
+  .sl-status.ok { display: flex; align-items: center; gap: 8px; background: var(--ok-wash); color: var(--ok); }
+  .sl-status.off { background: var(--inset); }
+  .sl-status.off p { margin: 0 0 6px; }
+  .sl-status.off ol { margin: 0; padding-left: 20px; color: var(--muted); }
+  .sl-rows { display: grid; gap: 2px; margin-bottom: 10px; }
+  .sl-row { display: flex; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+  .sl-row:first-child { border-top: 0; }
+  .sl-lbl { flex: 1; display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
+  .sl-lbl input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+  .sl-lbl span { display: grid; gap: 2px; }
+  .sl-lbl small { color: var(--muted); font-size: 12.5px; }
+  .sl-row select { padding: 6px 8px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--surface); }
+  .sl-dlg .wd-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sl-dlg .spacer { flex: 1; }
+}

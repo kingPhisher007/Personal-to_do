@@ -1,4 +1,4 @@
-# Clipboard
+# ClipMate
 
 A personal cloud clipboard and to-do list. Paste text, links, code or files on one device and they appear on your other devices straight away.
 
@@ -6,8 +6,11 @@ One Node service serves both the app and the API, so you only deploy one thing t
 
 ## Features
 
+- **One look, light and dark.** (v3.0) A single clean theme replaces Wood, Paper, iOS Glass, iOS Light and the graffiti wall. The moon/sun button in the top bar picks Auto (light 06:00 to 19:00), Always light or Always dark.
+- **Missed.** (v3.0) Anything that was due and did not get done waits on the Missed screen until you decide: planner and goal tasks (Done, Today, Pick a day, or Drop with a reason), habit days (Did it, or Skip with a reason) and budgets or categories that went over (note why). A bar above every screen and a count on the dock show how many wait. Decided lately keeps the last two weeks of reasons. Dropped tasks leave the plan but are never deleted, and reports count them.
+- **Slack notifications.** (v3.0) A morning summary, an evening check of what is still open, an alert when a budget goes over, and (optional) when a share link is opened. Set them from the bell button. See "v3.0: Slack" below.
+
 - **Upload a file.** (v2.4) The upload button in the top bar (also on Goals, Habits, Budget, Logbook and Notes, and in Ctrl K) reads a Markdown or text file and turns it into goals, budgets, tasks, habits, a week plan, logbook days, notes or checklists. You see a preview first, and nothing is saved until you confirm. See "v2.4: upload a file" below. Notes also have a **Read** button that shows them formatted.
-- **iOS looks.** (v2.0) *iOS Glass* (clear frosted panels, colour field, spring motion; picked automatically on a computer) and *iOS Light* (solid cards, no blur or animation; picked on phones). Both use a dock along the bottom, category tiles, entry cards in columns, and pop-ups for Today (calendar, tasks, goals) and New. Wood and Paper are still in the palette menu. (v2.3) "Graffiti wall" puts a sharp spray-painted brick wall behind the app, with wide and tall versions and a light one for daytime on the phone look.
 - **Notes.** (v1.9) A Notes tab for as many notes as you like, separate from the logbook: title and body, saved as you type, search, and delete with Undo. If two devices change the same note you are asked what to keep. Guests cannot see notes. Notes are in backups (format 8).
 - **Guest access.** (v1.8) The people icon in the top bar sets a password for a second login, username `guest`, for machines you do not trust. A guest sees only entries you switched on with the eye button, can edit their text, tick boxes and download their files, and nothing else. Every guest change is recorded: the entry is marked *Edited by guest*, and its history shows what changed and has a **Revert** button. Changing the password or switching guest access off signs the guest out. Guest sessions end after 12 hours or when the browser closes. Trashing an entry stops sharing it. History and sharing choices are in backups (format 7); the guest password is not, so set it again after moving to a new database.
 - **Live sync.** Every open tab and device updates instantly (Server-Sent Events). No refresh.
@@ -25,7 +28,6 @@ One Node service serves both the app and the API, so you only deploy one thing t
 - **Moving work.** Any unfinished task can go to today, tomorrow, the weekend, next week or any day, one at a time, all of a day at once, or by dragging it onto another day. Re-lay a goal from today to slide the rest later. Tasks show how many times they were moved.
 - **Parts of a goal: place, bundle, group, drag.** In a goal, the date beside each part is a button: tap it to put the part on any day, or on a weekend. *Select parts* lets you tick several and make them one day's work, a weekend (Saturday fills to a full day, the rest goes to Sunday), or a named *group*. Groups fold up, show their own progress and date range, and can be moved as a whole from their ... menu. Drag a part by its dots to reorder it, drop it on a group to put it inside, or drop it on a day or weekend in the tray that appears at the bottom (the month calendar on the left works too). Works with a mouse and with a finger: on a phone use the dots, or press and hold a row. Parts you place stay put when you press "Reschedule the rest", and the parts you did not place flow around them. Esc cancels a drag.
 - **Logbook.** (called the diary in earlier versions) One entry per day for the whole year, saved as you type. Mood, tags, optional prompts (work, life, wins, struggles, tomorrow), a year grid coloured by mood, month list, search, "on this day" from earlier years, and a warning if another device changed the same day.
-- **Themes.** The palette button in the top bar sets a *style* (Wood shelves, or Plain paper: flat, warm off-white, one accent) and a *mode* (Auto, Always light, Always dark). Auto is light from 06:00 to 19:00 and dark otherwise, following the clock on the device. Both choices are remembered per device.
 - **Budget.** (v1.5) A budget for a week, a month or a year, in Ghana cedis (GH₵). Enter the money you have and the savings you want to set aside; what you can spend is the money minus savings. Log spending with an amount, category, note and date: it comes off what is left, and the bar and the big "Left to spend" figure change colour as it runs down (green, then amber from 70%, red from 90% or when over). Categories (Food, Transport, Entertainment, Others to start, plus your own) each have a limit and their own bar, and you are warned when one goes over or when limits add up to more than you can spend. Edit or delete any spending record, category or budget. **Roll leftover into next week/month/year** starts the next budget with the leftover carried in as extra money (an overspend is carried as a deduction) and copies your categories and limits. A budget card also sits in the side panel, and Ctrl K has "Budget: add spending". Budgets and spending are in backups (backup format 4; older backups still restore).
 - Phone layout, search across text and file names.
 
@@ -68,6 +70,9 @@ Installing needs HTTPS, which Render provides.
 | `SESSION_SECRET` | Long random string that signs your login cookie |
 | `MAX_FILE_MB` | Largest upload, default 10 |
 | `TRASH_DAYS` | Days deleted entries stay in the trash, default 30 |
+| `SLACK_WEBHOOK_URL` | (v3.0, optional) Slack incoming webhook link for notifications. Kept only here, never in the database or backups |
+| `APP_TZ` | (v3.0, optional) Time zone for the Slack morning and evening messages, default `Africa/Accra` |
+| `APP_URL` | (v3.0, optional) Link put in Slack messages. Render's own address is used if this is not set |
 
 ## When the free database expires
 
@@ -155,3 +160,20 @@ Start each thing with a heading. One file can hold several.
 - Existing data is never replaced. Logbook days and week notes are added to; identical tasks, habits, notes, clipboard entries and spending are not added twice. A goal or budget can be added to one you already have. (Uploading the same goal or budget as *new* does make a second copy; the preview warns for goals.)
 - Only `.md` and `.txt` style text files. Word, PDF and spreadsheets are not read.
 - No new tables; backups are unchanged (format 8).
+
+## v3.0: one look, Missed, Slack
+
+- **Theme.** One modern look in light and dark. The styles now live in `public/css/` as five files in CSS layers (tokens, base, views, layout, features), so a later layer always wins and no rule needs `!important` tricks to beat another. The four graffiti pictures (about 1.4 MB) are gone, and old style choices saved on a device are cleared on first load.
+- **Missed screen.** See Features. Habit days count from the day v3.0 first runs (so old unticked days do not flood the list) and only for the last 14 days. The 5-move limit still applies: a task moved 5 times can only be done or dropped.
+- **Backups.** Format 9 adds dropped tasks with their reasons and budget notes. Backups from every earlier version still restore.
+- **Database.** Two new columns on `plan_tasks` (`dropped_at`, `miss_note`) and one new table (`miss_acks`) are added automatically at start. Nothing is deleted.
+
+### Slack
+
+1. In Slack, go to api.slack.com/apps, choose **Create New App**, then **From scratch**, name it ClipMate and pick your workspace.
+2. Open **Incoming Webhooks**, switch it on, choose **Add New Webhook to Workspace**, and pick the channel (a private channel or a DM to yourself works).
+3. Copy the webhook link. It starts with `https://hooks.slack.com/services/`. Treat it like a password: anyone with it can post to that channel.
+4. On Render, open the ClipMate web service, go to **Environment**, add `SLACK_WEBHOOK_URL` with that link, and save. Render restarts the app.
+5. In ClipMate, press the bell button, choose which messages you want and the times, and press **Send a test**.
+
+Render's free plan puts the app to sleep after about 15 minutes with no visits. A timed message is sent the next time the app is awake during that part of the day, so the morning summary can come late, or not at all on a day you never open the app. A free uptime pinger that opens `/healthz` every 10 minutes keeps it awake.

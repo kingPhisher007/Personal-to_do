@@ -215,7 +215,9 @@
     try {
       const d = await api(`/api/plan?today=${D.today()}`);
       if (seq !== loadSeq) return;
-      P.goals = d.goals; P.topics = d.topics; P.tasks = d.tasks; P.habits = d.habits || [];
+      P.goals = d.goals; P.topics = d.topics; P.habits = d.habits || [];
+      // dropped tasks (missed, with a reason) leave the plan; the Missed screen keeps the record
+      P.tasks = d.tasks.filter((t) => !t.dropped_at); P.dropped = d.tasks.filter((t) => t.dropped_at);
       P.weeks = new Map(d.weeks.map((w) => [w.start, w]));
       P.threshold = d.threshold || 70;
       P.dayMins = d.day_mins || 480;
@@ -630,7 +632,8 @@
           h('ul', { class: 'pt-list' }, late.map((t) => taskRow(t, { showDay: true }))),
           h('div', { class: 'card-foot' },
             h('button', { type: 'button', class: 'btn sm primary', onclick: () => fitTasks(ids) }, icon('target', 'sm'), 'Fit into free time'),
-            h('button', { type: 'button', class: 'btn sm', onclick: () => moveTasks(ids, { to: today }, 'Moved to today') }, 'All to today'), more)));
+            h('button', { type: 'button', class: 'btn sm', onclick: () => moveTasks(ids, { to: today }, 'Moved to today') }, 'All to today'), more,
+            h('button', { type: 'button', class: 'btn sm', onclick: () => CB.setSection('missed') }, icon('flag', 'sm'), 'Decide one by one'))));
       }
     }
 

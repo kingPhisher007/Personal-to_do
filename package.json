@@ -1,7 +1,7 @@
 {
   "name": "clipboard-todo",
-  "version": "2.4.1",
-  "description": "Personal cloud clipboard + todo list with file attachments",
+  "version": "3.0.0",
+  "description": "ClipMate: personal cloud clipboard, planner and budget",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

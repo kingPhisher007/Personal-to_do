@@ -130,6 +130,9 @@ async function initSchema(pool) {
     -- v1.4: named groups of parts
     ALTER TABLE topics ADD COLUMN IF NOT EXISTS grp TEXT;
     CREATE UNIQUE INDEX IF NOT EXISTS plan_tasks_habit_occ ON plan_tasks(habit_id, occ_day) WHERE habit_id IS NOT NULL;
+    -- v3.0: a missed task can be dropped (or a habit day skipped) with a reason
+    ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS dropped_at TIMESTAMPTZ;
+    ALTER TABLE plan_tasks ADD COLUMN IF NOT EXISTS miss_note TEXT;
   `);
   // one-time upgrade of data made before v1.3: a topic day was a full day, "weekends too" meant all seven days
   const done = await pool.query("SELECT 1 FROM app_meta WHERE key = 'ws_v13'");
@@ -177,8 +180,8 @@ async function reflow(client, goalId, fromDay, countMoves) {
   const cap = Math.max(30, g.day_mins);
   const topics = (await client.query('SELECT id, title, mins, join_prev FROM topics WHERE goal_id = $1 ORDER BY position, id', [goalId])).rows;
   const all = (await client.query(
-    'SELECT id, topic_id, day, done, manual, mins, moved FROM plan_tasks WHERE goal_id = $1 ORDER BY topic_id, seq, id', [goalId])).rows;
-  for (const t of all) if (t.moved >= MAX_MOVES) t.manual = true; // a task moved the most times stays where it is
+    'SELECT id, topic_id, day, done, manual, mins, moved, dropped_at IS NOT NULL AS dropped FROM plan_tasks WHERE goal_id = $1 ORDER BY topic_id, seq, id', [goalId])).rows;
+  for (const t of all) if (t.moved >= MAX_MOVES || t.dropped) t.manual = true; // moved the most times, or dropped: stays where it is
   const used = new Map();
   const use = (day, m) => used.set(day, (used.get(day) || 0) + m);
   const byTopic = new Map();
@@ -266,7 +269,7 @@ async function placeParts(client, goalId, topicIds, to, mode, cap, today) {
   if (!tps.length) throw bad('Pick at least one part');
   const ids = tps.map((t) => t.id);
   const rows = (await client.query(
-    'SELECT id, topic_id, day, mins, moved FROM plan_tasks WHERE topic_id = ANY($1::int[]) AND done = FALSE ORDER BY topic_id, seq, id', [ids])).rows;
+    'SELECT id, topic_id, day, mins, moved FROM plan_tasks WHERE topic_id = ANY($1::int[]) AND done = FALSE AND dropped_at IS NULL ORDER BY topic_id, seq, id', [ids])).rows;
   const byTopic = new Map();
   for (const r of rows) (byTopic.get(r.topic_id) || byTopic.set(r.topic_id, []).get(r.topic_id)).push(r);
   const moving = new Set(rows.map((r) => r.id));
@@ -414,7 +417,7 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
   };
   const idOf = (req) => { const n = Number(req.params.id); if (!Number.isInteger(n) || n < 1) throw httpError(404, 'Not found'); return n; };
 
-  const TASK_COLS = `id, goal_id, topic_id, title, note, day, done, done_at, seq, manual, moved, orig_day, mins, habit_id`;
+  const TASK_COLS = `id, goal_id, topic_id, title, note, day, done, done_at, seq, manual, moved, orig_day, mins, habit_id, dropped_at, miss_note`;
   const GOAL_COLS = `id, title, start_date AS start, days, weekends, notes, archived, created_at, day_mins, days_mask`;
   const HABIT_COLS = `id, title, mins, days_mask, start_date AS start, note, active`;
   const todayOf = (v) => (isDay(v) ? v : todayUtc());
@@ -506,7 +509,7 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
     const from = needDay(req.body && req.body.from, 'The date');
     const clear = req.body && req.body.keep_manual === false;
     await tx(async (c) => {
-      if (clear) await c.query('UPDATE plan_tasks SET manual = FALSE WHERE goal_id = $1 AND topic_id IS NOT NULL AND done = FALSE AND moved < $2', [id, MAX_MOVES]);
+      if (clear) await c.query('UPDATE plan_tasks SET manual = FALSE WHERE goal_id = $1 AND topic_id IS NOT NULL AND done = FALSE AND dropped_at IS NULL AND moved < $2', [id, MAX_MOVES]);
       await reflow(c, id, from, true);
     });
     notify('plan');
@@ -671,10 +674,10 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
     if (b.title !== undefined) add('title = ?', text(b.title, 500, { required: true, name: 'The task' }));
     if (b.note !== undefined) add('note = ?', rawText(b.note, 20000));
     if (b.mins !== undefined) add('mins = ?', minsIn(b.mins));
-    if (typeof b.done === 'boolean') sets.push(b.done ? 'done = TRUE, done_at = COALESCE(done_at, NOW())' : 'done = FALSE, done_at = NULL');
+    if (typeof b.done === 'boolean') sets.push(b.done ? 'done = TRUE, done_at = COALESCE(done_at, NOW()), dropped_at = NULL' : 'done = FALSE, done_at = NULL');
     if (b.day !== undefined) {
       add('day = ?', needDay(b.day, 'The day'));
-      sets.push('manual = TRUE', 'orig_day = COALESCE(orig_day, day)', 'moved = moved + CASE WHEN day <> $' + vals.length + '::date THEN 1 ELSE 0 END');
+      sets.push('manual = TRUE', 'dropped_at = NULL', 'orig_day = COALESCE(orig_day, day)', 'moved = moved + CASE WHEN day <> $' + vals.length + '::date THEN 1 ELSE 0 END');
     }
     if (!sets.length) return res.json({ ok: true });
     const row = await tx(async (c) => {
@@ -720,7 +723,7 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
     const shift = b.shift !== undefined ? intIn(b.shift, -366, 366, 'The shift') : null;
     if (to === null && shift === null) throw bad('Say where to move them');
     const moved = await tx(async (c) => {
-      const { rows } = await c.query('SELECT id, day, moved FROM plan_tasks WHERE id = ANY($1::int[]) AND done = FALSE', [ids]);
+      const { rows } = await c.query('SELECT id, day, moved FROM plan_tasks WHERE id = ANY($1::int[]) AND done = FALSE AND dropped_at IS NULL', [ids]);
       const newIds = [];
       let locked = 0;
       const newDays = [];
@@ -752,11 +755,11 @@ function mount(app, { pool, notify, getMeta, setMeta }) {
       const cap = await getDayMins(c);
       const tasks = (await c.query(
         `SELECT t.id, t.day, t.mins, g.days_mask, g.archived FROM plan_tasks t LEFT JOIN goals g ON g.id = t.goal_id
-          WHERE t.id = ANY($1::int[]) AND t.done = FALSE AND t.habit_id IS NULL AND t.moved < $2 ORDER BY t.day, t.id`, [ids, MAX_MOVES])).rows;
+          WHERE t.id = ANY($1::int[]) AND t.done = FALSE AND t.dropped_at IS NULL AND t.habit_id IS NULL AND t.moved < $2 ORDER BY t.day, t.id`, [ids, MAX_MOVES])).rows;
       if (!tasks.length) return { moved: 0, placed: [] };
       const horizon = addDays(from, 150);
       const load = new Map();
-      (await c.query('SELECT day, mins FROM plan_tasks WHERE day >= $1 AND day <= $2 AND done = FALSE AND NOT (id = ANY($3::int[]))', [from, horizon, tasks.map((t) => t.id)]))
+      (await c.query('SELECT day, mins FROM plan_tasks WHERE day >= $1 AND day <= $2 AND done = FALSE AND dropped_at IS NULL AND NOT (id = ANY($3::int[]))', [from, horizon, tasks.map((t) => t.id)]))
         .rows.forEach((r) => load.set(r.day, (load.get(r.day) || 0) + minsOf(r.mins)));
       const newIds = [], newDays = [];
       for (const t of tasks) {
@@ -933,12 +936,13 @@ async function* exportLines(client) {
   const habits = await client.query('SELECT id, uid, title, mins, days_mask, start_date, note, active, generated_to, created_at FROM habits ORDER BY id');
   const habitUid = new Map(habits.rows.map((h) => [h.id, h.uid]));
   for (const h of habits.rows) yield { type: 'habit', uid: h.uid, title: h.title, mins: h.mins, days_mask: h.days_mask, start_date: h.start_date, note: h.note, active: h.active, generated_to: h.generated_to, created_at: h.created_at };
-  const tasks = await client.query('SELECT uid, goal_id, topic_id, habit_id, occ_day, title, note, day, done, done_at, seq, manual, moved, orig_day, mins, created_at FROM plan_tasks ORDER BY id');
+  const tasks = await client.query('SELECT uid, goal_id, topic_id, habit_id, occ_day, title, note, day, done, done_at, seq, manual, moved, orig_day, mins, created_at, dropped_at, miss_note FROM plan_tasks ORDER BY id');
   for (const t of tasks.rows) {
     yield {
       type: 'task', uid: t.uid, goal_uid: t.goal_id ? goalUid.get(t.goal_id) : null, topic_uid: t.topic_id ? topicUid.get(t.topic_id) : null,
       habit_uid: t.habit_id ? habitUid.get(t.habit_id) : null, occ_day: t.occ_day, mins: t.mins,
       title: t.title, note: t.note, day: t.day, done: t.done, done_at: t.done_at, seq: t.seq, manual: t.manual, moved: t.moved, orig_day: t.orig_day, created_at: t.created_at,
+      dropped_at: t.dropped_at, miss_note: t.miss_note,
     };
   }
   const weeks = await client.query('SELECT week_start, focus, outcome, review, rating FROM week_notes ORDER BY week_start');
@@ -1016,12 +1020,13 @@ async function importLine(client, o, ctx) {
       const tid = o.topic_uid ? ctx.topicIds.get(o.topic_uid) : null;
       if ((o.goal_uid && !gid) || (o.topic_uid && !tid)) return true;
       const r = await client.query(
-        `INSERT INTO plan_tasks (uid, goal_id, topic_id, title, note, day, done, done_at, seq, manual, moved, orig_day, created_at, mins, habit_id, occ_day)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13, NOW()),$14,$15,$16) ON CONFLICT DO NOTHING`,
+        `INSERT INTO plan_tasks (uid, goal_id, topic_id, title, note, day, done, done_at, seq, manual, moved, orig_day, created_at, mins, habit_id, occ_day, dropped_at, miss_note)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,COALESCE($13, NOW()),$14,$15,$16,$17,$18) ON CONFLICT DO NOTHING`,
         [o.uid, gid || null, tid || null, String(o.title || 'Task').slice(0, 500), String(o.note || '').slice(0, 20000), o.day, o.done === true, o.done === true ? asDate(o.done_at) : null,
           Number(o.seq) || 0, o.manual === true, Math.max(0, Number(o.moved) || 0), dayOrNull(o.orig_day), asDate(o.created_at),
           Number.isInteger(o.mins) && o.mins >= 5 && o.mins <= 1440 ? o.mins : (tid && o.mins === undefined ? DEFAULT_DAY_MINS : null), // older backups: a part's day was a full day
-          hid, hid ? dayOrNull(o.occ_day) : null]);
+          hid, hid ? dayOrNull(o.occ_day) : null,
+          o.done === true ? null : asDate(o.dropped_at), typeof o.miss_note === 'string' ? o.miss_note.slice(0, 1000) : null]); // older backups have neither
       if (r.rowCount) add('tasks'); else skip('tasks');
       return true;
     }
@@ -1058,4 +1063,4 @@ async function importLine(client, o, ctx) {
   }
 }
 
-module.exports = { initSchema, mount, exportLines, exportCounts, importLine, reflow, ensureHabits, getDayMins, cleanTags };
+module.exports = { initSchema, mount, exportLines, exportCounts, importLine, reflow, ensureHabits, getDayMins, cleanTags, MAX_MOVES, isDay, addDays };

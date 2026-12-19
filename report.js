@@ -64,16 +64,16 @@ async function build(pool, period, startDay, today, compare = true) {
 
   /* plan */
   const [tq, gq] = await Promise.all([
-    q(`SELECT id, goal_id, habit_id, title, to_char(day,'YYYY-MM-DD') AS day, done, mins, moved FROM plan_tasks WHERE day BETWEEN $1 AND $2 ORDER BY day, id`, [start, end]),
+    q(`SELECT id, goal_id, habit_id, title, to_char(day,'YYYY-MM-DD') AS day, done, mins, moved, dropped_at IS NOT NULL AS dropped FROM plan_tasks WHERE day BETWEEN $1 AND $2 ORDER BY day, id`, [start, end]),
     q('SELECT id, title FROM goals'),
   ]);
   const goalName = new Map(gq.rows.map((g) => [g.id, g.title]));
   const real = tq.rows.filter((t) => !t.habit_id);
-  const plan = { planned: real.length, done: 0, missed: 0, todo: 0, plannedMins: 0, doneMins: 0, untimed: 0, rate: null, moved: [] };
+  const plan = { planned: real.length, done: 0, missed: 0, dropped: 0, todo: 0, plannedMins: 0, doneMins: 0, untimed: 0, rate: null, moved: [] };
   const byGoal = new Map();
   for (const t of real) {
     bump(series.planned, t.day);
-    if (t.done) { plan.done++; bump(series.done, t.day); } else if (t.day < today) plan.missed++; else plan.todo++;
+    if (t.done) { plan.done++; bump(series.done, t.day); } else if (t.day < today || t.dropped) { plan.missed++; if (t.dropped) plan.dropped++; } else plan.todo++;
     if (t.mins) { plan.plannedMins += t.mins; if (t.done) plan.doneMins += t.mins; } else plan.untimed++;
     const key = t.goal_id || 0;
     if (!byGoal.has(key)) byGoal.set(key, { title: t.goal_id ? goalName.get(t.goal_id) || 'A goal' : 'Other tasks', planned: 0, done: 0, mins: 0 });
@@ -178,7 +178,7 @@ function summarize(r) {
   if (plan.planned) {
     const pct = Math.round(plan.rate * 100);
     let s = `You finished ${plan.done} of ${plan.planned} planned tasks (${pct}%)`;
-    if (plan.missed) s += `, with ${plan.missed} missed`;
+    if (plan.missed) s += `, with ${plan.missed} missed${plan.dropped ? ` (${plan.dropped} dropped with a reason)` : ''}`;
     if (compare && compare.planned) {
       const diff = pct - Math.round(compare.rate * 100);
       if (Math.abs(diff) >= 1) s += `, ${diff > 0 ? 'up' : 'down'} ${Math.abs(diff)} points on ${prevName}`;

@@ -1,8 +1,9 @@
 /* Service worker: keeps the app shell available offline and handles the Android share sheet. */
-const CACHE = 'clipboard-shell-v21';
+const CACHE = 'clipmate-shell-v30';
 const SHELL = [
-  '/', '/tokens.css', '/styles.css', '/workspace.css', '/paper.css', '/theme.js', '/app.js', '/panel.js', '/plan.js', '/budget.js', '/report.js', '/diary.js', '/guest.css', '/notes.js', '/notes.css', '/ios.css', '/dock.js', '/md.js', '/import.js', '/md.css', '/guest-owner.js', '/guest.html', '/guest-view.js', '/manifest.webmanifest',
-  '/icons/icon.svg?v=2', '/graffiti-wide-dark.jpg', '/graffiti-wide-light.jpg', '/graffiti-tall-dark.jpg', '/graffiti-tall-light.jpg',
+  '/', '/css/tokens.css', '/css/base.css', '/css/views.css', '/css/layout.css', '/css/features.css', '/fonts/geist.woff2', '/fonts/geist-mono.woff2',
+  '/theme.js', '/app.js', '/panel.js', '/plan.js', '/budget.js', '/report.js', '/diary.js', '/notes.js', '/dock.js', '/md.js', '/import.js',
+  '/missed.js', '/settings.js', '/guest-owner.js', '/guest.html', '/guest-view.js', '/manifest.webmanifest', '/icons/icon.svg?v=2',
 ];
 
 self.addEventListener('install', (e) => {

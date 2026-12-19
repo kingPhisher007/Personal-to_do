@@ -10,6 +10,8 @@
     users: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
     copy: '<rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/>',
     share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" x2="15.42" y1="13.51" y2="17.49"/><line x1="15.41" x2="8.59" y1="6.51" y2="10.49"/>',
+    bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    flag: '<path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/>',
     clock: '<circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/>',
     clip: '<path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48"/>',
     pencil: '<path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/><path d="m15 5 4 4"/>',
@@ -579,22 +581,14 @@
   /* ================= theme ================= */
   const Theme = window.Theme;
   const MODE_LABEL = { auto: 'Auto', light: 'Light', dark: 'Dark' };
-  const STYLE_LABEL = { glass: 'iOS Glass', ios: 'iOS Light', wood: 'Wood shelves', paper: 'Plain paper' };
+  const MODE_ICON = { auto: 'palette', light: 'sun', dark: 'moon' };
   function paintThemeBtn() {
-    $('#themeBtn').replaceChildren(icon('palette'));
-    $('#themeBtn').title = `Theme: ${STYLE_LABEL[Theme.style]}, ${MODE_LABEL[Theme.mode].toLowerCase()}${Theme.mode === 'auto' ? ` (${Theme.resolve()} now)` : ''}`;
+    $('#themeBtn').replaceChildren(icon(MODE_ICON[Theme.mode] || 'palette'));
+    $('#themeBtn').title = `Light or dark: ${MODE_LABEL[Theme.mode].toLowerCase()}${Theme.mode === 'auto' ? ` (${Theme.resolve()} now)` : ''}`;
   }
   const pickMode = (m) => { Theme.setMode(m); paintThemeBtn(); };
-  const pickStyle = (st) => { Theme.setStyle(st); paintThemeBtn(); };
-  const pickWall = (w) => { Theme.setWall(w); paintThemeBtn(); };
   function openThemeMenu() {
-    const anchor = $('#themeBtn');
-    openMenu(anchor, null, [
-      { head: 'Style' },
-      ...Object.entries(STYLE_LABEL).map(([v, label]) => ({ label, radio: true, checked: Theme.style === v, onSelect: () => pickStyle(v) })),
-      { head: 'Background' },
-      { label: 'Graffiti wall', radio: true, checked: Theme.wall === 'on', onSelect: () => pickWall('on') },
-      { label: 'No graffiti', radio: true, checked: Theme.wall === 'off', onSelect: () => pickWall('off') },
+    openMenu($('#themeBtn'), null, [
       { head: 'Light or dark' },
       { label: 'Auto: light by day, dark from 7 pm', radio: true, checked: Theme.mode === 'auto', onSelect: () => pickMode('auto') },
       { label: 'Always light', radio: true, checked: Theme.mode === 'light', onSelect: () => pickMode('light') },
@@ -1266,12 +1260,6 @@
       ...CB.cmds.flatMap((f) => f()),
       { group: 'App', icon: 'download', label: 'Download backup', run: downloadBackup },
       { group: 'App', icon: 'upload', label: 'Restore from a backup file', run: openBackup },
-      { group: 'Theme', icon: 'palette', label: 'Theme: iOS glass', hint: Theme.style === 'glass' ? 'Current' : '', run: () => pickStyle('glass') },
-      { group: 'Theme', icon: 'palette', label: 'Theme: iOS light', hint: Theme.style === 'ios' ? 'Current' : '', run: () => pickStyle('ios') },
-      { group: 'Theme', icon: 'palette', label: 'Theme: wood shelves', hint: Theme.style === 'wood' ? 'Current' : '', run: () => pickStyle('wood') },
-      { group: 'Theme', icon: 'palette', label: 'Theme: plain paper', hint: Theme.style === 'paper' ? 'Current' : '', run: () => pickStyle('paper') },
-      { group: 'Theme', icon: 'palette', label: 'Theme: graffiti wall on', hint: Theme.wall === 'on' ? 'Current' : '', run: () => pickWall('on') },
-      { group: 'Theme', icon: 'palette', label: 'Theme: no graffiti', hint: Theme.wall === 'off' ? 'Current' : '', run: () => pickWall('off') },
       { group: 'Theme', icon: 'sun', label: 'Theme: auto light and dark', hint: Theme.mode === 'auto' ? 'Current' : '', run: () => pickMode('auto') },
       { group: 'Theme', icon: 'sun', label: 'Theme: always light', hint: Theme.mode === 'light' ? 'Current' : '', run: () => pickMode('light') },
       { group: 'Theme', icon: 'moon', label: 'Theme: always dark', hint: Theme.mode === 'dark' ? 'Current' : '', run: () => pickMode('dark') },

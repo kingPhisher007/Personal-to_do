@@ -3,21 +3,18 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Clipboard</title>
-  <meta name="theme-color" content="#6a4727">
+  <title>ClipMate</title>
+  <meta name="theme-color" content="#f4f5f7">
   <meta name="description" content="Your personal cloud clipboard and to-do list.">
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" href="/icons/icon.svg?v=2" type="image/svg+xml">
   <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png?v=2">
   <script src="/theme.js"></script>
-  <link rel="stylesheet" href="/tokens.css">
-  <link rel="stylesheet" href="/styles.css">
-  <link rel="stylesheet" href="/workspace.css">
-  <link rel="stylesheet" href="/paper.css">
-  <link rel="stylesheet" href="/guest.css">
-  <link rel="stylesheet" href="/notes.css">
-  <link rel="stylesheet" href="/md.css">
-  <link rel="stylesheet" href="/ios.css">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/views.css">
+  <link rel="stylesheet" href="/css/layout.css">
+  <link rel="stylesheet" href="/css/features.css">
 </head>
 <body>
 
@@ -25,7 +22,7 @@
     <form id="loginForm" class="login-card">
       <div class="login-brand">
         <svg viewBox="0 0 128 128" width="34" height="34" aria-hidden="true"><use href="/icons/icon.svg?v=2#m"/></svg>
-        <h1>Clipboard</h1>
+        <h1>ClipMate</h1>
       </div>
       <p class="login-sub">Log in to see what you saved.</p>
       <label class="field"><span>Username</span>
@@ -43,7 +40,7 @@
         <div class="brand">
           <button class="icon-btn menu-btn" id="menuBtn" type="button" aria-label="Open the side panel" aria-expanded="false"></button>
           <svg viewBox="0 0 128 128" width="26" height="26" aria-hidden="true"><use href="/icons/icon.svg?v=2#m"/></svg>
-          <span>Clipboard</span>
+          <span>ClipMate</span>
         </div>
         <button class="search-btn" id="searchBtn" type="button">
           <span class="search-ic" id="searchIc"></span>
@@ -55,6 +52,7 @@
           <button class="icon-btn" id="importBtn" type="button" aria-label="Upload a file" title="Upload a file"></button>
           <button class="icon-btn" id="guestBtn" type="button" aria-label="Guest access" title="Guest access"></button>
           <button class="icon-btn" id="backupBtn" type="button" aria-label="Backup and restore" title="Backup and restore"></button>
+          <button class="icon-btn" id="slackBtn" type="button" aria-label="Slack notifications" title="Slack notifications"></button>
           <button class="icon-btn" id="themeBtn" type="button" aria-label="Theme" title="Theme" aria-haspopup="menu"></button>
           <button class="icon-btn hidden" id="installBtn" type="button" aria-label="Install app" title="Install app"></button>
           <button class="icon-btn" id="logoutBtn" type="button" aria-label="Log out" title="Log out"></button>
@@ -65,6 +63,7 @@
     <div class="body">
     <aside id="side" class="side" aria-label="Side panel"></aside>
     <div class="content">
+    <div id="missBar" class="miss-bar hidden" role="status"></div>
     <section class="main" id="main">
       <form id="composer" class="composer" autocomplete="off">
         <textarea id="newText" rows="1" placeholder="Paste, type, or drop a file here" aria-label="New entry"></textarea>
@@ -94,6 +93,7 @@
     <section class="main wide hidden" id="budgetMain" aria-label="Budget"></section>
     <section class="main wide hidden" id="reportMain" aria-label="Report"></section>
     <section class="main wide hidden" id="diaryMain" aria-label="Logbook"></section>
+    <section class="main wide hidden" id="missedMain" aria-label="Missed"></section>
     </div>
     </div>
     <div id="scrim" class="scrim hidden"></div>
@@ -122,6 +122,8 @@
   <script src="/notes.js" defer></script>
   <script src="/md.js" defer></script>
   <script src="/import.js" defer></script>
+  <script src="/missed.js" defer></script>
+  <script src="/settings.js" defer></script>
   <script src="/dock.js" defer></script>
 </body>
 </html>

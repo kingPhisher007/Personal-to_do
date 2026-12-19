@@ -530,6 +530,7 @@
     const hadSel = ae && el.contains(ae) && ae.classList.contains('b-amount') ? (ae.closest('.b-inc') ? '.b-inc .b-amount' : '.b-add:not(.b-inc) .b-amount') : null;
     if (!B.loaded) { el.replaceChildren(h('p', { class: 'muted', style: 'padding:20px' }, 'Loading…')); return; }
     const head = h('div', { class: 'b-head' }, h('h2', {}, 'Budget'), B.budgets.length ? picker() : null, h('span', { class: 'spacer' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => CB.openImport('budget') }, icon('upload', 'sm'), 'Upload'),
       h('button', { type: 'button', class: 'btn primary', onclick: () => budgetDialog() }, icon('plus', 'sm'), 'New budget'));
     const b = B.selected();
     if (!b) {

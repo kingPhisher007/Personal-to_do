@@ -5,7 +5,7 @@
   if (!CB || !CB.D) return;
   const { $, h, icon, api, toast, fail, arm } = CB;
 
-  const N = { list: [], q: '', cur: null, dirty: false, saving: null, timer: null, conflict: false, built: false };
+  const N = { read: CB.store.get('noteRead', '0') === '1', list: [], q: '', cur: null, dirty: false, saving: null, timer: null, conflict: false, built: false };
   const root = () => $('#notesMain');
   const name = (n) => n.title.trim() || (n.snip || n.body || '').trim().split('\n')[0].slice(0, 60) || 'Untitled note';
 
@@ -70,6 +70,7 @@
     if (!(await save())) return toast('Save or resolve this note first', { err: true });
     try {
       N.cur = await api('/api/notes', { method: 'POST', body: body || {} });
+      N.read = false;
       N.dirty = false; N.conflict = false; N.q = '';
       if ($('#ntSearch')) $('#ntSearch').value = '';
       paintEditor(); load();
@@ -101,12 +102,13 @@
       h('div', { class: 'nt-bar' },
         h('button', { type: 'button', class: 'btn sm nt-back', onclick: async () => { if (await save()) close(); } }, 'All notes'),
         h('span', { id: 'ntStatus', role: 'status' }, N.conflict ? 'Not saved' : 'Saved'),
+        h('button', { type: 'button', class: 'btn sm', 'aria-pressed': String(N.read), onclick: () => { N.read = !N.read; CB.store.set('noteRead', N.read ? '1' : '0'); save(); paintEditor(); } }, N.read ? 'Edit' : 'Read'),
         h('button', { type: 'button', class: 'btn sm', onclick: () => navigator.clipboard.writeText(N.cur.body).then(() => toast('Copied'), () => toast('Could not copy', { err: true })) }, 'Copy'),
         arm(h('button', { type: 'button', class: 'btn sm danger' }, icon('trash', 'sm'), 'Delete'), remove)),
       N.conflict ? h('div', { class: 'nt-warn', role: 'alert' }, h('span', {}, 'This note was changed or deleted on another device.'),
         h('button', { type: 'button', class: 'btn sm', onclick: () => { const mine = { title: `${N.cur.title} (my copy)`, body: N.cur.body }; N.dirty = false; N.conflict = false; add(mine); } }, 'Keep mine as a new note'),
         arm(h('button', { type: 'button', class: 'btn sm' }, 'Discard mine'), () => { const id = N.cur.id; close(); open(id); }, 'Discard?')) : '',
-      t, b);
+      t, N.read ? h('div', { id: 'ntRead' }, CB.markdown(N.cur.body)) : b);
   }
 
   function build() {
@@ -116,6 +118,7 @@
     root().replaceChildren(
       h('div', { class: 'nt-side' },
         h('button', { type: 'button', class: 'btn primary wide', onclick: () => add() }, icon('plus', 'sm'), 'New note'),
+        h('button', { type: 'button', class: 'btn wide', onclick: () => CB.openImport('note') }, icon('upload', 'sm'), 'Upload a file'),
         h('input', { id: 'ntSearch', type: 'search', placeholder: 'Search notes', 'aria-label': 'Search notes', oninput: (e) => { N.q = e.target.value.trim(); clearTimeout(wait); wait = setTimeout(load, 250); } }),
         h('div', { id: 'ntList', class: 'nt-list' })),
       h('div', { id: 'ntEditor', class: 'nt-editor' }));

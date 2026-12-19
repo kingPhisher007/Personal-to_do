@@ -1,0 +1,103 @@
+/* ClipMate v3: one look, light and dark.
+ * Layers run in this order, so a later layer always wins over an earlier one, whatever the selector:
+ *   tokens   colours, type, sizes (this file)
+ *   base     entries, composer, dialogs, menus (base.css)
+ *   views    plan, budget, report, logbook, notes, guest, markdown (views.css)
+ *   layout   the card look, top bar, tiles, dock and pop-ups (layout.css)
+ *   features missed items, settings, Slack (features.css)
+ * Plain colours only: no images, no blur, no animation, so it stays light on a phone. */
+@layer tokens, base, views, flat, layout, features;
+
+@layer tokens {
+  :root {
+    color-scheme: light;
+    --bg: #f4f5f7;
+    --surface: #ffffff;
+    --raised: #ffffff;
+    --inset: #eef0f3;
+    --line: #e1e4e9;
+    --line-soft: #eceef2;
+    --text: #14161b;
+    --muted: #4f5664;
+    --faint: #7c8392;
+    --accent: #4f46e5;
+    --accent-ink: #ffffff;
+    --accent-wash: rgba(79, 70, 229, .1);
+    --pin: #b45309;
+    --pin-wash: rgba(180, 83, 9, .1);
+    --ok: #15803d;
+    --ok-wash: rgba(21, 128, 61, .1);
+    --warn: #b45309;
+    --warn-wash: rgba(217, 119, 6, .12);
+    --danger: #c2410c;
+    --danger-wash: rgba(194, 65, 12, .1);
+    --shadow: 0 20px 50px -12px rgba(20, 24, 40, .28);
+    --card-shadow: 0 1px 2px rgba(20, 24, 40, .05), 0 4px 14px -8px rgba(20, 24, 40, .14);
+    --scrim: rgba(12, 14, 22, .4);
+  }
+  :root[data-theme='dark'] {
+    color-scheme: dark;
+    --bg: #0e1014;
+    --surface: #171a20;
+    --raised: #1e222a;
+    --inset: #12141a;
+    --line: #2a2f39;
+    --line-soft: #222630;
+    --text: #eef0f4;
+    --muted: #aeb4c2;
+    --faint: #7f8696;
+    --accent: #8b8cf8;
+    --accent-ink: #0e1014;
+    --accent-wash: rgba(139, 140, 248, .16);
+    --pin: #f5b04c;
+    --pin-wash: rgba(245, 176, 76, .14);
+    --ok: #5ccf8a;
+    --ok-wash: rgba(92, 207, 138, .14);
+    --warn: #f5b04c;
+    --warn-wash: rgba(245, 176, 76, .15);
+    --danger: #ff8c6b;
+    --danger-wash: rgba(255, 140, 107, .15);
+    --shadow: 0 24px 60px -12px rgba(0, 0, 0, .7);
+    --card-shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 6px 18px -10px rgba(0, 0, 0, .6);
+    --scrim: rgba(0, 0, 0, .55);
+  }
+  :root {
+    --font: Geist, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    --serif: Geist, system-ui, sans-serif;
+    --mono: 'Geist Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+    --r: 16px;
+    --r-sm: 10px;
+    /* names older rules still use, mapped onto the one look */
+    --wall: var(--bg);
+    --rail: var(--bg);
+    --beam-text: var(--text);
+    --paper: var(--surface);
+    --seam: transparent;
+    --grain: transparent;
+    --plank-hi: var(--line);
+    --plank: var(--line);
+    --plank-lo: var(--line);
+    --plank-bg: linear-gradient(var(--surface), var(--surface));
+    --tack-hi: var(--accent);
+    --tack: var(--accent);
+    --tack-lo: var(--accent);
+    --on-accent: var(--accent-ink);
+  }
+
+  @font-face { font-family: Geist; src: url('/fonts/geist.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+  @font-face { font-family: 'Geist Mono'; src: url('/fonts/geist-mono.woff2') format('woff2'); font-weight: 100 900; font-display: swap; }
+
+  *, *::before, *::after { box-sizing: border-box; }
+  html { background: var(--bg); }
+  html, body {
+    margin: 0;
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 15px;
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+  }
+  body { min-height: 100vh; }
+  button, input, textarea, select { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+}

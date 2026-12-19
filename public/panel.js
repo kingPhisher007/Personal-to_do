@@ -33,7 +33,8 @@
   CB.emit = (e, a) => { for (const f of L[e] || []) { try { f(a); } catch (err) { console.error(err); } } };
 
   /* ================= sections ================= */
-  const SECTIONS = [['clip', 'Clipboard', 'inbox'], ['notes', 'Notes', 'file'], ['plan', 'Plan', 'target'], ['budget', 'Budget', 'wallet'], ['report', 'Report', 'chart'], ['diary', 'Logbook', 'book']];
+  const SECTIONS = [['clip', 'Clipboard', 'inbox'], ['notes', 'Notes', 'file'], ['plan', 'Plan', 'target'], ['budget', 'Budget', 'wallet'], ['report', 'Report', 'chart'], ['diary', 'Logbook', 'book'], ['missed', 'Missed', 'flag']];
+  const mainOf = (id) => $(id === 'clip' ? '#main' : `#${id}Main`);
   CB.section = store.get('section', 'clip');
   if (!SECTIONS.some(([id]) => id === CB.section)) CB.section = 'clip';
   CB.focusDay = D.today();
@@ -42,12 +43,8 @@
     if (!SECTIONS.some(([s]) => s === id)) id = 'clip';
     CB.section = id;
     store.set('section', id);
-    $('#main').classList.toggle('hidden', id !== 'clip');
-    $('#notesMain').classList.toggle('hidden', id !== 'notes');
-    $('#planMain').classList.toggle('hidden', id !== 'plan');
-    $('#budgetMain').classList.toggle('hidden', id !== 'budget');
-    $('#reportMain').classList.toggle('hidden', id !== 'report');
-    $('#diaryMain').classList.toggle('hidden', id !== 'diary');
+    for (const [s] of SECTIONS) { const el = mainOf(s); if (el) el.classList.toggle('hidden', s !== id); }
+    CB.emit('section', id);
     closeDrawer();
     renderSide();
     const mod = CB.mods.find((m) => m.id === id);
@@ -87,6 +84,7 @@
       h('button', { type: 'button', class: 'side-tab', 'aria-current': String(CB.section === id), onclick: () => setSection(id) },
         icon(ic), h('span', {}, label),
         id === 'plan' && behind ? h('b', { class: 'badge warn', title: `${behind} behind` }, behind) : null,
+        id === 'missed' && CB.missedCount ? h('b', { class: 'badge warn', title: `${CB.missedCount} waiting for a decision` }, CB.missedCount) : null,
         id === 'diary' && unwritten ? h('i', { class: 'badge-dot', title: 'Nothing written today yet' }) : null)));
   }
 
@@ -125,7 +123,7 @@
     if (!P || !P.loaded) { card.append(h('p', { class: 'muted' }, 'Loading…')); return card; }
     const tasks = P.tasksOn(today);
     const done = tasks.filter((t) => t.done).length;
-    const behind = P.overdue().length;
+    const behind = CB.missedCount || 0;
     if (tasks.length) {
       card.append(h('div', { class: 'bar' }, h('i', { style: `width:${Math.round((done / tasks.length) * 100)}%` })),
         h('p', { class: 'muted tiny' }, `${done} of ${tasks.length} done`));
@@ -141,7 +139,7 @@
     const submit = () => { const v = input.value.trim(); if (!v) { input.focus(); return; } input.value = ''; CB.sideRefocus = true; P.addTask(today, v); };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) submit(); });
     card.append(h('div', { class: 'mini-row' }, input, h('button', { type: 'button', class: 'btn sm primary', 'aria-label': 'Add task', title: 'Add', onclick: submit }, icon('plus', 'sm'))));
-    if (behind) card.append(h('button', { type: 'button', class: 'warn-line', onclick: () => { P.tab = 'today'; CB.openDay(today); } }, icon('clock', 'sm'), `${behind} ${behind === 1 ? 'task is' : 'tasks are'} missed`, icon('arrow', 'sm')));
+    if (behind) card.append(h('button', { type: 'button', class: 'warn-line', onclick: () => setSection('missed') }, icon('flag', 'sm'), `${behind} missed ${behind === 1 ? 'thing waits' : 'things wait'} for you`, icon('arrow', 'sm')));
     return card;
   }
 
@@ -190,6 +188,7 @@
   }
   side().addEventListener('focusout', () => { if (busy) setTimeout(renderSide, 0); });
   CB.renderSide = renderSide;
+  CB.on('missed', () => renderSide());
   CB.on('data', renderSide);
 
   /* ================= palette commands ================= */
